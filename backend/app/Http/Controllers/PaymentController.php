@@ -2,114 +2,136 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\PaymentWorkflow;
 use App\Models\Payment;
-use App\Models\Approval;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class PaymentController extends Controller
 {
     public function index(Request $request)
     {
-        // Подгружаем связи и историю согласований, чтобы избежать проблемы N+1
-        return Payment::with(['account', 'counterparty', 'item', 'approvals'])
-            ->where('company_id', $request->user()->company_id)
+        $companyId = $this->companyId($request);
+
+        return Payment::with($this->relations($companyId))
+            ->where('company_id', $companyId)
             ->get();
     }
 
     public function store(Request $request)
     {
+        $companyId = $this->companyId($request);
         $validated = $request->validate([
-            'account_id'      => 'required|exists:accounts,id',
-            'counterparty_id' => 'required|exists:counterparties,id',
-            'item_id'         => 'required|exists:items,id',
+            'account_id'      => ['required', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
+            'counterparty_id' => ['required', Rule::exists('counterparties', 'id')->where('company_id', $companyId)],
+            'item_id'         => ['required', Rule::exists('items', 'id')->where('company_id', $companyId)],
             'amount_kopecks'  => 'required|integer|min:1',
             'payment_date'    => 'required|date',
-            'purpose'         => 'nullable|string|max:1000',
+            'purpose'         => 'nullable|string|max:255',
             'priority'        => 'sometimes|in:low,normal,high',
-            'status'          => 'sometimes|in:draft,on_approval,approved,in_registry,paid,rejected',
+            'status'          => 'sometimes|in:draft',
         ]);
 
-        // По умолчанию при создании платеж обычно получает статус draft, если не передан иной
-        if (!isset($validated['status'])) {
-            $validated['status'] = 'draft';
-        }
-
-        $validated['company_id'] = $request->user()->company_id;
+        $validated['status'] = 'draft';
+        $validated['company_id'] = $companyId;
         $payment = Payment::create($validated);
         
-        return $payment->load(['account', 'counterparty', 'item', 'approvals']);
+        return $payment->load($this->relations($this->companyId($request)));
     }
 
-    public function show(Payment $payment)
+    public function show(Request $request, Payment $payment)
     {
-        return $payment->load(['account', 'counterparty', 'item', 'approvals']);
+        $this->assertCompany($request, $payment);
+        return $payment->load($this->relations($this->companyId($request)));
     }
 
     public function update(Request $request, Payment $payment)
     {
+        $companyId = $this->assertCompany($request, $payment);
         $validated = $request->validate([
-            'account_id'      => 'sometimes|exists:accounts,id',
-            'counterparty_id' => 'sometimes|exists:counterparties,id',
-            'item_id'         => 'sometimes|exists:items,id',
+            'account_id'      => ['sometimes', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
+            'counterparty_id' => ['sometimes', Rule::exists('counterparties', 'id')->where('company_id', $companyId)],
+            'item_id'         => ['sometimes', Rule::exists('items', 'id')->where('company_id', $companyId)],
             'amount_kopecks'  => 'sometimes|integer|min:1',
             'payment_date'    => 'sometimes|date',
-            'purpose'         => 'nullable|string|max:1000',
+            'purpose'         => 'nullable|string|max:255',
             'priority'        => 'sometimes|in:low,normal,high',
-            'status'          => 'sometimes|in:draft,on_approval,approved,in_registry,paid,rejected',
+            'status'          => 'sometimes|in:draft',
         ]);
 
-        $payment->update($validated);
-        return $payment->load(['account', 'counterparty', 'item', 'approvals']);
+        // An echoed draft status is accepted for compatibility but is never written by CRUD.
+        unset($validated['status']);
+        return DB::transaction(function () use ($payment, $companyId, $validated) {
+            $updated = Payment::whereKey($payment->id)
+                ->where('company_id', $companyId)
+                ->where('status', 'draft')
+                ->update($validated);
+            abort_unless($updated, 422, 'Изменять можно только черновик');
+
+            return Payment::with($this->relations($companyId))
+                ->where('company_id', $companyId)->findOrFail($payment->id);
+        });
     }
 
-    public function destroy(Payment $payment)
+    public function destroy(Request $request, Payment $payment)
     {
-        $payment->delete();
+        $companyId = $this->assertCompany($request, $payment);
+        $deleted = Payment::whereKey($payment->id)
+            ->where('company_id', $companyId)
+            ->where('status', 'draft')
+            ->delete();
+        abort_unless($deleted, 422, 'Удалять можно только черновик');
         return response()->noContent();
     }
 
     /**
      * Инициатор отправляет черновик на согласование.
      */
-    public function submitForApproval(Payment $payment)
+    public function submitForApproval(Request $request, Payment $payment, PaymentWorkflow $workflow)
     {
-        if ($payment->status !== 'draft') {
-            return response()->json([
-                'message' => 'Отправить на согласование можно только черновик'
-            ], 422);
-        }
+        $companyId = $this->assertCompany($request, $payment);
 
-        $payment->update(['status' => 'on_approval']);
-        
-        return $payment->load(['account', 'counterparty', 'item', 'approvals']);
+        return $workflow->submit($payment, $companyId);
     }
 
     /**
      * Руководитель выносит решение (согласовано / отклонено).
      */
-    public function decide(Request $request, Payment $payment)
+    public function decide(Request $request, Payment $payment, PaymentWorkflow $workflow)
     {
-        if ($payment->status !== 'on_approval') {
-            return response()->json([
-                'message' => 'Заявка не находится на согласовании'
-            ], 422);
-        }
-
+        $companyId = $this->assertCompany($request, $payment);
         $validated = $request->validate([
             'decision' => 'required|in:approved,rejected',
             'comment'  => 'nullable|string|max:1000',
         ]);
 
-        Approval::create([
-            'payment_id' => $payment->id,
-            'user_id'    => $request->user()->id, // ID текущего авторизованного руководителя
-            'decision'   => $validated['decision'],
-            'comment'    => $validated['comment'] ?? null,
-        ]);
+        return $workflow->decide($payment, $companyId, $request->user()->id, $validated);
+    }
 
-        // Статус платежа меняется на 'approved' или 'rejected' в зависимости от решения
-        $payment->update(['status' => $validated['decision']]);
+    private function relations(int $companyId): array
+    {
+        return [
+            'account' => fn ($query) => $query->where('company_id', $companyId),
+            'counterparty' => fn ($query) => $query->where('company_id', $companyId),
+            'item' => fn ($query) => $query->where('company_id', $companyId),
+            'approvals',
+        ];
+    }
 
-        return $payment->load(['account', 'counterparty', 'item', 'approvals']);
+    private function companyId(Request $request): int
+    {
+        $companyId = $request->user()->company_id;
+        abort_if($companyId === null, 403, 'Компания пользователя не задана');
+
+        return (int) $companyId;
+    }
+
+    private function assertCompany(Request $request, Payment $payment): int
+    {
+        $companyId = $this->companyId($request);
+        abort_unless($payment->company_id !== null && (int) $payment->company_id === $companyId, 404);
+
+        return $companyId;
     }
 }

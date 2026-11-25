@@ -2,99 +2,97 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Payment;
+use App\Actions\BalanceForecast;
+use App\Actions\RegistryWorkflow;
 use App\Models\Registry;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class RegistryController extends Controller
 {
+    private function companyId(Request $request): int
+    {
+        abort_if($request->user()->company_id === null, 403);
+
+        return (int) $request->user()->company_id;
+    }
+
+    private function scopedPayments(int $companyId): array
+    {
+        return ['payments' => fn ($query) => $query->where('payments.company_id', $companyId)];
+    }
+
     public function index(Request $request)
     {
-        return Registry::with('payments')
-            ->where('company_id', $request->user()->company_id)
-            ->get();
+        $companyId = $this->companyId($request);
+
+        return Registry::with($this->scopedPayments($companyId))->where('company_id', $companyId)->get();
     }
 
-    // Формирование реестра из согласованных заявок за дату
-    public function store(Request $request)
+    public function store(Request $request, BalanceForecast $forecast, RegistryWorkflow $workflow)
     {
+        $companyId = $this->companyId($request);
         $validated = $request->validate([
-            'account_id' => 'required|exists:accounts,id',
-            'registry_date' => 'required|date',
+            'account_id' => ['required', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
+            'registry_date' => ['required', 'date'],
         ]);
 
-        $payments = Payment::where('account_id', $validated['account_id'])
-            ->where('company_id', $request->user()->company_id)
-            ->where('status', 'approved')
-            ->whereDate('payment_date', $validated['registry_date'])
-            ->get();
+        return $workflow->create($companyId, $request->user()->id, $validated, $forecast);
+    }
 
-        if ($payments->isEmpty()) {
-            return response()->json(['message' => 'Нет согласованных заявок на эту дату'], 422);
-        }
+    public function show(Request $request, Registry $registry)
+    {
+        $companyId = $this->companyId($request);
+        abort_unless((int) $registry->company_id === $companyId && $registry->company_id !== null, 404);
 
-        $registry = Registry::create([
-            'account_id' => $validated['account_id'],
-            'created_by' => $request->user()->id,
-            'registry_date' => $validated['registry_date'],
-            'status' => 'draft',
-            'company_id' => $request->user()->company_id,
+        return $registry->load($this->scopedPayments($companyId));
+    }
+
+    public function export(Request $request, Registry $registry)
+    {
+        $companyId = $this->companyId($request);
+        abort_unless((int) $registry->company_id === $companyId && $registry->company_id !== null, 404);
+        $registry->load([
+            'payments' => fn ($query) => $query->where('payments.company_id', $companyId),
+            'payments.account' => fn ($query) => $query->where('company_id', $companyId),
+            'payments.counterparty' => fn ($query) => $query->where('company_id', $companyId),
+            'payments.item' => fn ($query) => $query->where('company_id', $companyId),
         ]);
 
-        // Привязываем платежи к реестру в пивот-таблице
-        $registry->payments()->attach($payments->pluck('id'));
-        
-        // ИСПРАВЛЕНО: Убраны лишние скобки () у $payments
-        $payments->each(fn ($p) => $p->update(['status' => 'in_registry']));
-
-        return $registry->load('payments');
-    }
-
-    public function show(Registry $registry)
-    {
-        return $registry->load('payments');
-    }
-
-    // ИСПРАВЛЕНО: Дублирующий импорт "use" удален из тела класса
-
-    public function export(Registry $registry)
-    {
-        $registry->load('payments.account', 'payments.counterparty', 'payments.item');
-
-        $csv = "Дата реестра,Счёт,Контрагент,Статья,Назначение,Сумма\n";
+        $stream = fopen('php://temp', 'r+');
+        fputcsv($stream, ['Дата реестра', 'Счёт', 'Контрагент', 'Статья', 'Назначение', 'Сумма'], ',', '"', '');
         foreach ($registry->payments as $payment) {
-            $csv .= sprintf(
-                "%s,%s,%s,%s,%s,%.2f\n",
-                $registry->registry_date,
-                $payment->account->name,
-                $payment->counterparty->name,
-                $payment->item->name,
-                str_replace(',', ';', $payment->purpose ?? ''),
-                $payment->amount_kopecks / 100
-            );
+            $amount = (int) $payment->amount_kopecks;
+            $safeCell = static function ($value): string {
+                $value = (string) $value;
+                return preg_match('/^[\s\x00-\x1F]*[=+@-]/u', $value) ? "'" . $value : $value;
+            };
+            fputcsv($stream, [
+                $safeCell($registry->registry_date),
+                $safeCell($payment->account?->name ?? ''),
+                $safeCell($payment->counterparty?->name ?? ''),
+                $safeCell($payment->item?->name ?? ''),
+                $safeCell($payment->purpose ?? ''),
+                intdiv($amount, 100) . '.' . str_pad((string) ($amount % 100), 2, '0', STR_PAD_LEFT),
+            ], ',', '"', '');
         }
+        rewind($stream);
+        $csv = stream_get_contents($stream);
+        fclose($stream);
 
         $filename = 'registry_' . $registry->id . '_' . $registry->registry_date . '.csv';
 
-        // ИСПРАВЛЕНО: Используем глобальный хелпер response() вместо фасада Response
         return response("\xEF\xBB\xBF" . $csv, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => "attachment; filename=\"$filename\"",
         ]);
     }
 
-    // Отметить реестр как оплаченный — статус переходит на все платежи внутри
-    public function markPaid(Registry $registry)
+    // Demo only: persist status changes, without executing a bank payment.
+    public function markPaid(Request $request, Registry $registry, RegistryWorkflow $workflow)
     {
-        if ($registry->status === 'paid') {
-            return response()->json(['message' => 'Реестр уже оплачен'], 422);
-        }
+        $companyId = $this->companyId($request);
 
-        $registry->update(['status' => 'paid']);
-        
-        // ОПТИМИЗАЦИЯ: Обновляем статус одним SQL-запросом для всех связанных платежей
-        $registry->payments()->update(['status' => 'paid']);
-
-        return $registry->load('payments');
+        return $workflow->markPaid($registry, $companyId);
     }
 }

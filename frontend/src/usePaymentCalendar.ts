@@ -1,46 +1,36 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { calculateCalendar } from './calendar'
-import { money, shortDate } from './format'
-import { type Account, type CalendarDay, type CashFlow, type DirectoryItem, type FlowDraft, type PaymentStatus, type User, paymentCalendarApi } from './apiFacade'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { shortDate } from './format'
+import { createCalendarLoader, createSessionRequests } from './calendarLoader'
+import { type Account, type ApprovalLog, type CalendarDay, type CashFlow, type DirectoryItem, type FlowDraft, type PaymentStatus, type PaymentRegister, type User, paymentCalendarApi } from './apiFacade'
 
-export type Page = 'calendar' | 'requests' | 'receipts' | 'approvals' | 'register' | 'reports' | 'admin'
+export type Page = 'calendar' | 'requests' | 'receipts' | 'approvals' | 'register' | 'admin'
 export type LoginState = { email: string; password: string; error: string; loading: boolean }
-export type ApprovalLog = { paymentId: string; decision: PaymentStatus; comment: string; date: string }
+export type { ApprovalLog } from './apiFacade'
 
-export const statusLabel: Record<PaymentStatus, string> = { draft: 'Черновик', approval: 'На согласовании', approved: 'Согласована', 'in-register': 'В реестре', paid: 'Оплачена', rejected: 'Отклонена' }
-export const roleLabel = { initiator: 'Инициатор', treasurer: 'Казначей', manager: 'Руководитель', admin: 'Администратор' } as const
-export const pageLabel: Record<Page, string> = { calendar: 'Календарь', requests: 'Заявки', receipts: 'Поступления', approvals: 'Согласование', register: 'Реестр', reports: 'Казначейство и аналитика', admin: 'Управление данными' }
-export const pageIcon: Record<Page, string> = { calendar: 'fa-calendar-days', requests: 'fa-file-invoice', receipts: 'fa-arrow-trend-up', approvals: 'fa-check-to-slot', register: 'fa-list-check', reports: 'fa-chart-line', admin: 'fa-gear' }
+export const statusLabel: Record<PaymentStatus, string> = { draft: 'Черновик', approval: 'На согласовании', approved: 'Согласована', 'in-register': 'В реестре', paid: 'Демо: оплачена', rejected: 'Отклонена' }
+export const roleLabel = { initiator: 'Сотрудник', treasurer: 'Сотрудник (прежняя роль казначея)', manager: 'Руководитель', admin: 'Администратор' } as const
+export const pageLabel: Record<Page, string> = { calendar: 'Календарь', requests: 'Заявки', receipts: 'Поступления', approvals: 'Согласование', register: 'Реестр', admin: 'Управление данными' }
+export const pageIcon: Record<Page, string> = { calendar: 'fa-calendar-days', requests: 'fa-file-invoice', receipts: 'fa-arrow-trend-up', approvals: 'fa-check-to-slot', register: 'fa-list-check', admin: 'fa-gear' }
 
-const monthRange = (month: string) => {
-  const [year, monthNumber] = month.split('-').map(Number)
-  return { start: `${month}-01`, end: new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10) }
-}
-const weekRange = (month: string) => {
-  const start = `${month}-01`
-  const end = new Date(`${start}T00:00:00`)
-  end.setDate(end.getDate() + 6)
-  return { start, end: end.toISOString().slice(0, 10) }
-}
-const download = (name: string, text: string) => {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
+const download = (name: string, file: Blob) => {
+  const url = URL.createObjectURL(file)
   const a = document.createElement('a')
   a.href = url
   a.download = name
   a.click()
   URL.revokeObjectURL(url)
 }
-const movableStatuses: Array<PaymentStatus | undefined> = ['draft', 'approval', 'approved']
+const movableStatuses: Array<PaymentStatus | undefined> = ['draft']
 
 const rolePages: Record<User['role'], Page[]> = {
-  initiator: ['calendar'],
-  treasurer: ['reports', 'calendar'],
-  manager: ['approvals', 'calendar', 'reports'],
+  initiator: ['calendar', 'requests', 'receipts', 'register'],
+  treasurer: ['calendar', 'requests', 'receipts', 'register'],
+  manager: ['approvals', 'calendar'],
   admin: ['admin'],
 }
 const roleHome: Record<User['role'], Page> = {
   initiator: 'calendar',
-  treasurer: 'reports',
+  treasurer: 'calendar',
   manager: 'approvals',
   admin: 'admin',
 }
@@ -101,23 +91,24 @@ type CalendarState = {
   setPaymentStatus: (id: string, status: PaymentStatus, comment?: string) => void
   createFlow: (draft: FlowDraft) => void
   createRegistry: (accountId: string, date: string) => void
-  markPaid: (ids: string[]) => void
-  exportRegistry: (flows: CashFlow[]) => void
-  exportReports: () => void
+  registers: PaymentRegister[]
+  registryError: string
+  markPaid: (id: string) => void
+  exportRegistry: (id: string) => void
   createUser: (draft: { name: string; email: string; password: string; role: User['role'] }) => Promise<void>
 }
 
 export function usePaymentCalendar(): CalendarState {
   const [page, setPage] = useState<Page>('calendar')
   const [accountId, setAccountId] = useState('all')
-  const [period, setPeriod] = useState('2026-06')
+  const [period, setPeriod] = useState(() => new Date().toLocaleDateString('sv-SE').slice(0, 7))
   const [onlyGaps, setOnlyGaps] = useState(false)
   const [categoryId, setCategoryId] = useState('all')
   const [counterpartyId, setCounterpartyId] = useState('all')
   const [status, setStatus] = useState('all')
   const [periodMode, setPeriodMode] = useState<'week' | 'month' | 'custom'>('month')
-  const [customStart, setCustomStart] = useState('2026-06-01')
-  const [customEnd, setCustomEnd] = useState('2026-06-30')
+  const [customStart, setCustomStart] = useState(() => `${new Date().toLocaleDateString('sv-SE').slice(0, 7)}-01`)
+  const [customEnd, setCustomEnd] = useState(() => new Date().toLocaleDateString('sv-SE'))
   const [draggedId, setDraggedId] = useState<string | null>(null)
   const [dragPoint, setDragPoint] = useState({ x: 0, y: 0 })
   const [user, setUser] = useState<User | null>(null)
@@ -130,7 +121,36 @@ export function usePaymentCalendar(): CalendarState {
   const [days, setDays] = useState<CalendarDay[]>([])
   const [selectedDay, setSelectedDay] = useState<CalendarDay | null>(null)
   const [message, setMessage] = useState('')
-  const [approvalLog, setApprovalLog] = useState<ApprovalLog[]>([])
+  const [registers, setRegisters] = useState<PaymentRegister[]>([])
+  const [registryError, setRegistryError] = useState('')
+  const loader = useRef<ReturnType<typeof createCalendarLoader> | null>(null)
+  if (!loader.current) {
+    const clear = () => { setDays([]); setSelectedDay(null) }
+    loader.current = createCalendarLoader(paymentCalendarApi, {
+      clear,
+      invalid: () => { clear(); setMessage('Укажите корректный период календаря.') },
+      loaded: ({ accounts, counterparties, categories, users, flows, days }) => {
+        setAccounts(accounts); setCounterparties(counterparties); setCategories(categories)
+        setUsers(users); setFlows(flows); setDays(days)
+      },
+      failed: () => setMessage('Не удалось загрузить данные. Проверьте подключение и права доступа.'),
+    })
+  }
+
+  const session = useRef<ReturnType<typeof createSessionRequests> | null>(null)
+  if (!session.current) {
+    session.current = createSessionRequests(paymentCalendarApi.getRegisters, {
+      clear: () => {
+        loader.current?.invalidate()
+        setUsers([]); setAccounts([]); setCounterparties([]); setCategories([])
+        setFlows([]); setDays([]); setSelectedDay(null); setRegisters([]); setRegistryError(''); setDraggedId(null); setMessage('')
+        setLogin((state) => ({ ...state, loading: false, error: '' }))
+        setAccountId('all'); setCategoryId('all'); setCounterpartyId('all'); setStatus('all'); setOnlyGaps(false)
+      },
+      loaded: (items) => { setRegisters(items); setRegistryError('') },
+      failed: () => { setRegisters([]); setRegistryError('Не удалось загрузить реестры. Проверьте права доступа и подключение к API.') },
+    })
+  }
 
   const availablePages = useMemo(() => user ? rolePages[user.role] : [], [user])
   const payments = useMemo(() => flows.filter((flow) => flow.type === 'payment'), [flows])
@@ -143,28 +163,20 @@ export function usePaymentCalendar(): CalendarState {
   const monthEnd = days.at(-1)?.endBalance ?? 0
   const approvedPayments = useMemo(() => payments.filter((flow) => flow.status === 'approved'), [payments])
   const needsApproval = useMemo(() => payments.filter((flow) => flow.status === 'approval'), [payments])
+  const approvalLog = useMemo(() => payments.flatMap((payment) => payment.approvals ?? []).sort((a, b) => b.date.localeCompare(a.date)), [payments])
   const draggedFlow = flows.find((flow) => flow.id === draggedId)
 
   const reload = useCallback(() => {
-    Promise.all([
-      paymentCalendarApi.getAccounts(),
-      paymentCalendarApi.getCounterparties(),
-      paymentCalendarApi.getCategories(),
-      user && ['manager', 'admin'].includes(user.role) ? paymentCalendarApi.getUsers() : Promise.resolve([]),
-      paymentCalendarApi.getFlows(),
-    ]).then(([nextAccounts, nextCounterparties, nextCategories, nextUsers, nextFlows]) => {
-      setAccounts(nextAccounts)
-      setCounterparties(nextCounterparties)
-      setCategories(nextCategories)
-      const { start, end } = periodMode === 'week' ? weekRange(period) : periodMode === 'custom' ? { start: customStart, end: customEnd } : monthRange(period)
-      setUsers(nextUsers)
-      setFlows(nextFlows)
-      setDays(calculateCalendar(nextFlows, nextAccounts, accountId, start, end))
-    })
+    void loader.current!.load({ accountId, customEnd, customStart, period, periodMode, isAdmin: user?.role === 'admin' })
   }, [accountId, customEnd, customStart, period, periodMode, user])
 
   useEffect(() => {
-    paymentCalendarApi.restoreSession().then((nextUser) => { setUser(nextUser); setPage(roleHome[nextUser.role]); setMessage(`Сессия восстановлена: ${nextUser.name}`) }).catch(() => undefined)
+    const isCurrent = session.current!.capture()
+    paymentCalendarApi.restoreSession().then((nextUser) => {
+      if (!isCurrent()) return
+      session.current!.change(); setUser(nextUser); setPage(roleHome[nextUser.role]); setMessage(`Сессия восстановлена: ${nextUser.name}`)
+    }).catch(() => undefined)
+    return () => { loader.current?.invalidate(); session.current?.invalidate() }
   }, [])
   useEffect(() => {
     const move = (event: DragEvent) => { if (draggedId) setDragPoint({ x: event.clientX, y: event.clientY }) }
@@ -174,46 +186,50 @@ export function usePaymentCalendar(): CalendarState {
     return () => { window.removeEventListener('dragover', move); window.removeEventListener('dragend', clear) }
   }, [draggedId])
   useEffect(() => { if (user) reload() }, [user, reload])
+  const reloadRegisters = useCallback(() => { void session.current!.loadRegisters() }, [])
+  useEffect(() => { if (user && page === 'register') reloadRegisters() }, [user, page, reloadRegisters])
   useEffect(() => { if (user && !availablePages.includes(page)) setPage(availablePages[0]) }, [availablePages, page, user])
 
   const submitLogin = (event: React.FormEvent) => {
     event.preventDefault()
+    session.current!.invalidate()
     setLogin((state) => ({ ...state, loading: true, error: '' }))
+    const isCurrent = session.current!.capture()
     paymentCalendarApi.login(login.email, login.password)
-      .then((nextUser) => { setUser(nextUser); setPage(roleHome[nextUser.role]); setMessage(`Вход выполнен: ${nextUser.name}`) })
-      .catch(() => setLogin((state) => ({ ...state, error: 'Не удалось войти. Проверьте логин, пароль и доступность API.' })))
-      .finally(() => setLogin((state) => ({ ...state, loading: false })))
+      .then((nextUser) => { if (isCurrent()) { session.current!.change(); setUser(nextUser); setPage(roleHome[nextUser.role]); setMessage(`Вход выполнен: ${nextUser.name}`); setLogin((state) => ({ ...state, loading: false })) } })
+      .catch(() => { if (isCurrent()) setLogin((state) => ({ ...state, loading: false, error: 'Не удалось войти. Проверьте логин, пароль и доступность API.' })) })
   }
 
   const movePayment = (date: string) => {
     const dragged = flows.find((flow) => flow.id === draggedId)
     if (!dragged || dragged.type !== 'payment' || !movableStatuses.includes(dragged.status)) return
-    const { start, end } = periodMode === 'week' ? weekRange(period) : periodMode === 'custom' ? { start: customStart, end: customEnd } : monthRange(period)
-    const previousFlows = flows
-    const nextFlows = flows.map((flow) => flow.id === dragged.id && flow.type === 'payment' ? { ...flow, date } : flow)
-    const nextDays = calculateCalendar(nextFlows, accounts, accountId, start, end)
-    setFlows(nextFlows)
-    setDays(nextDays)
-    setSelectedDay((day) => day ? nextDays.find((item) => item.date === day.date) ?? day : day)
     setDraggedId(null)
+    const isCurrent = session.current!.capture()
     paymentCalendarApi.moveFlow(dragged.id, date)
-      .then(() => setMessage(`Платёж перенесён на ${shortDate(date)}`))
-      .catch(() => { setFlows(previousFlows); setDays(calculateCalendar(previousFlows, accounts, accountId, start, end)); setMessage('Не удалось перенести платёж. Изменение отменено.') })
+      .then(() => { if (isCurrent()) { setMessage(`Платёж перенесён на ${shortDate(date)}`); reload() } })
+      .catch(() => { if (isCurrent()) { setMessage('Не удалось перенести платёж. Обновляем данные с сервера.'); reload() } })
   }
 
-  const setPaymentStatus = (id: string, nextStatus: PaymentStatus, comment = '') => paymentCalendarApi.setStatus(id, nextStatus, comment).then(() => { setApprovalLog((log) => nextStatus === 'approved' || nextStatus === 'rejected' ? [{ paymentId: id, decision: nextStatus, comment, date: new Date().toLocaleString('ru-RU') }, ...log] : log); setMessage(`Статус: ${statusLabel[nextStatus]}`); reload() })
-  const createFlow = (draft: FlowDraft) => paymentCalendarApi.createFlow(draft).then(() => { setMessage(draft.type === 'income' ? 'Поступление создано' : 'Заявка создана'); reload() }).catch(() => setMessage('Не удалось создать движение'))
-  const createRegistry = (registryAccountId: string, date: string) => paymentCalendarApi.createRegistry(registryAccountId, date).then(() => { setMessage('Реестр сформирован'); reload() }).catch((error) => setMessage(error instanceof Error ? error.message : 'Не удалось сформировать реестр'))
-  const markPaid = (ids: string[]) => Promise.all(ids.map((id) => paymentCalendarApi.setStatus(id, 'paid', 'Оплачено из реестра'))).then(() => { setMessage('Оплата отмечена'); reload() })
-  const exportRegistry = (rows: CashFlow[]) => download(`registry-${new Date().toISOString().slice(0, 10)}.csv`, ['Дата;Контрагент;Сумма;Назначение', ...rows.map((f) => `${f.date};${f.counterpartyId};${money(f.amount)};${f.purpose}`)].join('\n'))
-  const exportReports = () => download(`reports-${period}.csv`, ['Дата;Приход;Расход;Остаток;Разрыв', ...days.map((d) => `${d.date};${money(d.income)};${money(d.outcome)};${money(d.endBalance)};${d.hasGap ? 'да' : 'нет'}`)].join('\n'))
-  const autoLogin = (nextUser: User) => { setUser(nextUser); setPage(roleHome[nextUser.role]); setMessage(`Вход выполнен: ${nextUser.name}`) }
-  const logout = () => { paymentCalendarApi.logout(); setUser(null); setFlows([]); setDays([]) }
+  const runForSession = <T,>(request: Promise<T>, success: (value: T) => void, failure: (error: unknown) => void) => {
+    const isCurrent = session.current!.capture()
+    return request.then((value) => { if (isCurrent()) success(value) }).catch((error: unknown) => { if (isCurrent()) failure(error) })
+  }
+  const setPaymentStatus = (id: string, nextStatus: PaymentStatus, comment = '') => runForSession(paymentCalendarApi.setStatus(id, nextStatus, comment), () => { setMessage(`Статус: ${statusLabel[nextStatus]}`); reload() }, () => setMessage('Не удалось изменить статус заявки'))
+  const createFlow = (draft: FlowDraft) => runForSession(paymentCalendarApi.createFlow(draft), () => { setMessage(draft.type === 'income' ? 'Поступление создано' : 'Заявка создана'); reload() }, () => setMessage('Не удалось создать движение'))
+  const createRegistry = (registryAccountId: string, date: string) => runForSession(paymentCalendarApi.createRegistry(registryAccountId, date), () => { setMessage('Реестр сформирован'); reload(); reloadRegisters() }, (error) => setMessage(error instanceof Error ? error.message : 'Не удалось сформировать реестр.'))
+  const markPaid = (id: string) => runForSession(paymentCalendarApi.markRegistryPaid(id), () => { setMessage('Демо: статус реестра отмечен как оплаченный. Реальный платёж не выполнялся.'); reload(); reloadRegisters() }, () => setMessage('Не удалось отметить реестр как оплаченный'))
+  const exportRegistry = (id: string) => runForSession(paymentCalendarApi.exportRegistry(id), (file) => download(`registry-${id}.csv`, file), () => setMessage('Не удалось выгрузить реестр'))
+  const autoLogin = (nextUser: User) => { session.current!.change(); setUser(nextUser); setPage(roleHome[nextUser.role]); setMessage(`Вход выполнен: ${nextUser.name}`) }
+  const logout = () => { session.current!.change(); const isCurrent = session.current!.capture(); paymentCalendarApi.logout().catch(() => { if (isCurrent()) setMessage('Не удалось завершить серверную сессию.') }); setUser(null) }
   const createUser = async (draft: { name: string; email: string; password: string; role: User['role'] }) => {
+    const isCurrent = session.current!.capture()
     await paymentCalendarApi.createUser(draft)
-    setUsers(await paymentCalendarApi.getUsers())
+    if (!isCurrent()) return
+    const nextUsers = await paymentCalendarApi.getUsers()
+    if (!isCurrent()) return
+    setUsers(nextUsers)
     setMessage('Пользователь создан')
   }
 
-  return { page, setPage, accountId, setAccountId, period, setPeriod, onlyGaps, setOnlyGaps, categoryId, setCategoryId, counterpartyId, setCounterpartyId, status, setStatus, periodMode, setPeriodMode, customStart, setCustomStart, customEnd, setCustomEnd, draggedId, setDraggedId, dragPoint, setDragPoint, user, login, setLogin, users, accounts, counterparties, categories, flows, days, selectedDay, setSelectedDay, message, setMessage, availablePages, payments, receipts, visibleDays, nearestGap, monthEnd, approvedPayments, needsApproval, approvalLog, draggedFlow, reload, submitLogin, autoLogin, logout, movePayment, setPaymentStatus, createFlow, createRegistry, markPaid, exportRegistry, exportReports, createUser }
+  return { page, setPage, accountId, setAccountId, period, setPeriod, onlyGaps, setOnlyGaps, categoryId, setCategoryId, counterpartyId, setCounterpartyId, status, setStatus, periodMode, setPeriodMode, customStart, setCustomStart, customEnd, setCustomEnd, draggedId, setDraggedId, dragPoint, setDragPoint, user, login, setLogin, users, accounts, counterparties, categories, flows, days, selectedDay, setSelectedDay, message, setMessage, availablePages, payments, receipts, visibleDays, nearestGap, monthEnd, approvedPayments, needsApproval, approvalLog, draggedFlow, reload, submitLogin, autoLogin, logout, movePayment, setPaymentStatus, createFlow, createRegistry, registers, registryError, markPaid, exportRegistry, createUser }
 }
