@@ -311,3 +311,220 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 @media (max-width: 520px) {
   .treasuryHero .actions, .registryControls { grid-template-columns: 1fr; }
 }
+
+/* Operations Console: isolated from the calendar's established palette and layout. */
+.operationsShell {
+  --navy: #24233f;
+  --slate: #625f7c;
+  --muted: #777590;
+  --line: #dedced;
+  --paper: #f2f1fa;
+  --card: #fff;
+  --operations-accent: #6043e8;
+  color: var(--navy);
+  background: var(--paper);
+  font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+}
+.operationsShell .workspace { max-width: 1510px; }
+.operationsShell .topbar { margin-bottom: 24px; }
+.operationsShell .topbar h1 { font-size: clamp(27px, 3vw, 36px); line-height: 1.1; letter-spacing: -.035em; }
+.operationsShell .topbar p { color: var(--muted); }
+.operationsShell .eyebrow { color: #777590; font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.operationsShell .liveStatus { border-color: #d8efe6; background: #eef9f4; color: #287958; }
+.operationsShell .panel, .operationsShell .loginCard {
+  border-color: var(--line); border-radius: 12px; background: white;
+  box-shadow: 0 4px 16px rgba(36,35,63,.035); animation: none;
+}
+.operationsShell .panel.card { padding: 22px; }
+.operationsShell .cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px; align-items: start; }
+.operationsShell h2 { color: var(--navy); font-size: 18px; line-height: 1.25; letter-spacing: -.02em; }
+.operationsShell p { color: var(--slate); line-height: 1.55; }
+.operationsShell label, .operationsShell small { color: var(--slate); font-weight: 700; }
+.operationsShell input, .operationsShell select {
+  min-height: 44px; border-color: #d9d7e8; border-radius: 8px; color: var(--navy); background: white;
+}
+.operationsShell input:focus, .operationsShell select:focus { border-color: var(--operations-accent); box-shadow: 0 0 0 3px rgba(96,67,232,.15); }
+.operationsShell :is(button, input, select, summary):focus-visible { outline: 3px solid #806aff; outline-offset: 3px; }
+.operationsShell .button, .operationsShell .iconButton { border-color: #d9d7e8; border-radius: 8px; color: #403d5d; background: white; font-weight: 700; }
+.operationsShell .button:hover:not(:disabled), .operationsShell .iconButton:hover { border-color: #afa4ef; background: #f6f4ff; box-shadow: none; transform: none; }
+.operationsShell .button.primary { border-color: var(--operations-accent); background: var(--operations-accent); color: white; }
+.operationsShell .button.primary:hover:not(:disabled) { border-color: #4c32ca; background: #4c32ca; }
+.operationsShell .button.danger { border-color: #efbdc6; background: #fff5f6; color: #b63149; }
+.operationsShell .button:disabled { opacity: .55; }
+.operationsShell .flowCard { gap: 8px; margin-top: 12px; padding: 16px; border-color: #e4e2ef; border-radius: 10px; background: #fafaff; }
+.operationsShell .flowCard > strong, .operationsShell .card > strong { color: var(--navy); font-size: 18px; font-variant-numeric: tabular-nums; }
+.operationsShell .flowCard small { line-height: 1.5; }
+.operationsShell .card > label { margin-top: 15px; }
+.operationsShell .card > .actions, .operationsShell .flowCard .actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 14px; }
+.operationsShell .badge { background: #efedfa; color: #5543a5; }
+.operationsShell .badge.approved, .operationsShell .badge.paid { background: #e8f7ef; color: #287958; }
+.operationsShell .badge.approval { background: #fff4e5; color: #925b17; }
+.operationsShell .badge.rejected { background: #fff0f2; color: #b63149; }
+.operationsShell .badge.in-register { background: #eeebff; color: #5943b2; }
+.operationsShell .formError { border: 1px solid #f0c4cb; background: #fff1f3; color: #a9253c; }
+.operationsShell .empty { padding: 44px 24px; }
+.operationsShell .loginCard { gap: 14px; padding: 32px; }
+.operationsShell .loginCard h2, .operationsShell .loginCard p { margin: 0; }
+.operationsShell .loginIcon { color: white; background: #7963ff; }
+.operationsShell .databaseWorkspace { gap: 18px; }
+.operationsShell .databaseTabs button { border-color: var(--line); border-radius: 10px; color: var(--slate); background: white; }
+.operationsShell .databaseTabs button i { color: #6043e8; background: #efedff; }
+.operationsShell .databaseTabs button b { color: #625f7c; background: #f0eef8; }
+.operationsShell .databaseTabs button:hover { transform: none; border-color: #bdb4ed; }
+.operationsShell .databaseTabs button.active { border-color: #a89bed; color: #4934ae; background: #f0edff; box-shadow: none; }
+.operationsShell .databaseForm { gap: 14px; padding: 22px; }
+.operationsShell .databaseTable > p { border-color: #eeedf5; }
+.operationsShell .databaseTable > p:hover { padding-left: 20px; background: #f8f7fd; }
+.operationsShell .databaseTable > p i { color: #7963ff; }
+.operationsShell table { font-variant-numeric: tabular-nums; }
+.operationsShell th, .operationsShell td { border-color: #eeedf5; }
+.operationsShell th { color: #777590; letter-spacing: .04em; }
+.operationsShell tbody tr:hover { background: #f8f7fd; }
+@media (min-width: 901px) {
+  .operationsShell:has(.logoMenu) { padding-left: 224px; }
+  .operationsShell .logoMenu { inset: 0 auto 0 0; width: 224px; padding: 26px 15px; border-radius: 0; background: #24233f; backdrop-filter: none; box-shadow: none; }
+  .operationsShell .logoTrigger, .operationsShell .logoMenu.open .logoTrigger { width: 100%; min-height: 44px; grid-template-columns: 34px 1fr; justify-content: start; padding: 0; background: transparent; box-shadow: none; }
+  .operationsShell .logoTrigger i { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: white; background: #7963ff; font-size: 16px; }
+  .operationsShell .logoMenu:not(.open) .logoTrigger span, .operationsShell .logoTrigger span { display: block; opacity: 1; color: white; font-size: 16px; }
+  .operationsShell .logoMenu nav, .operationsShell .logoMenu:not(.open) nav, .operationsShell .logoMenu.open nav { height: calc(100% - 44px); display: flex; flex-direction: column; gap: 4px; padding-top: 32px; }
+  .operationsShell .logoMenu nav button { width: 100%; min-height: 43px; grid-template-columns: 25px 1fr; padding: 0 12px; border: 0; border-radius: 8px; color: #c8c6db; background: transparent; box-shadow: none; }
+  .operationsShell .logoMenu nav button i { grid-column: 1; color: #a9a5c5; }
+  .operationsShell .logoMenu nav button span { grid-column: 2; }
+  .operationsShell .logoMenu nav button.active, .operationsShell .logoMenu nav button.active:hover { color: white; background: #4a426d; }
+  .operationsShell .logoMenu nav button.active i { color: #b9aaff; }
+  .operationsShell .logoMenu nav button:hover { color: white; background: #393752; transform: none; }
+  .operationsShell .logoMenu nav .logoutButton { margin-top: auto; border-top: 1px solid #48465f; border-radius: 0; color: #d2d0e2; }
+  .operationsShell .logoMenu nav .logoutButton i { color: #a9a5c5; }
+  .operationsShell .workspace { width: min(1510px, calc(100% - 84px)); padding: 35px 0 60px; }
+  .operationsShell .topbar { padding-right: 0; }
+}
+@media (max-width: 900px) {
+  .operationsShell .logoMenu { background: rgba(36,35,63,.15); }
+  .operationsShell .logoTrigger { background: #24233f; color: #b9aaff; }
+  .operationsShell .logoMenu nav button.active { border-color: #a89bed; color: #4934ae; background: #efedff; }
+  .operationsShell .logoMenu nav button:hover { background: #f6f4ff; }
+}
+@media (max-width: 520px) {
+  .operationsShell .loginCard, .operationsShell .panel.card { padding: 18px; }
+  .operationsShell .actions .button { max-width: 100%; white-space: normal; }
+}
+.operationsShell .logoMenu { max-height: 100dvh; overflow-y: auto; }
+.operationsShell .logoMenu nav button { flex-shrink: 0; }
+.operationsShell .registerWorkspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 350px); gap: 18px; align-items: start; }
+.operationsShell .registerMain { display: grid; gap: 18px; min-width: 0; }
+.operationsShell .registerCreate, .operationsShell .registerPayments, .operationsShell .registerAside { min-width: 0; padding: 22px; }
+.operationsShell .registerForm { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; align-items: end; gap: 12px; }
+.operationsShell .registerForm .button { min-height: 44px; }
+.operationsShell .registerNote { margin: 18px 0 0; padding: 12px 14px; border-radius: 8px; color: #51468b; background: #f1effd; font-size: 13px; }
+.operationsShell .registerTableWrap { width: 100%; overflow-x: auto; }
+.operationsShell .registerTable { min-width: 610px; }
+.operationsShell .registerTable td small { display: block; margin-top: 5px; }
+.operationsShell .registerTableFooter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 15px; color: var(--slate); font-size: 13px; }
+.operationsShell .registerItem { margin-top: 18px; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
+.operationsShell .registerItemHead { padding: 15px; border-bottom: 1px solid var(--line); background: #fafaff; }
+.operationsShell .registerItemHead p { margin: 6px 0 0; font-size: 12px; }
+.operationsShell .registerItemBody { padding: 15px; }
+.operationsShell .registerItemBody .actions { display: grid; gap: 8px; margin-top: 15px; }
+.operationsShell .registerItemBody .button { width: 100%; min-height: 40px; white-space: normal; }
+.operationsShell .registerStatus { display: inline-flex; padding: 5px 9px; border-radius: 6px; background: #eeebff; color: #5943b2; font-size: 12px; font-weight: 700; }
+@media (max-width: 1100px) { .operationsShell .registerWorkspace { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .operationsShell .registerForm { grid-template-columns: 1fr; } .operationsShell .registerCreate, .operationsShell .registerPayments, .operationsShell .registerAside { padding: 18px; } }
+@media (min-width: 901px) {
+  .operationsShell .operationsBrand { display: grid; }
+  .operationsShell .operationsMenuTrigger { display: none; }
+}
+@media (max-width: 900px) {
+  .operationsShell .operationsBrand { display: none; }
+  .operationsShell .operationsMenuTrigger { display: grid; }
+  .operationsShell .logoMenu:not(.open) nav,
+  .operationsShell .logoMenu:not(.open):hover nav,
+  .operationsShell .logoMenu:not(.open):focus-within nav { display: none; }
+  .operationsShell .logoMenu.open nav { display: grid; }
+}
+
+/* Operations Console: calendar and overlays share the same visual language. */
+:is(.calendarShell, .operationsShell) {
+  --navy: #24233f;
+  --slate: #625f7c;
+  --muted: #777590;
+  --line: #dedced;
+  --paper: #f2f1fa;
+  --card: #fff;
+  --operations-accent: #6043e8;
+  color: var(--navy);
+  background: var(--paper);
+  font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+}
+.calendarShell .workspace { max-width: 1510px; }
+.calendarShell .topbar { margin-bottom: 24px; }
+.calendarShell .topbar h1 { font-size: clamp(27px, 3vw, 36px); line-height: 1.1; letter-spacing: -.035em; }
+.calendarShell .eyebrow, :is(.calendarShell, .operationsShell) .settingsModal .eyebrow { color: #777590; font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.calendarShell .liveStatus { border-color: #d8efe6; background: #eef9f4; color: #287958; }
+:is(.calendarShell, .operationsShell) :is(button, input, select, summary, .day, .flowCard):focus-visible { outline: 3px solid #806aff; outline-offset: 3px; }
+.calendarShell :is(input, select) { min-height: 44px; border-color: #d9d7e8; border-radius: 8px; color: var(--navy); background: #fff; }
+.calendarShell :is(input, select):focus { border-color: #6043e8; box-shadow: 0 0 0 3px rgba(96,67,232,.15); }
+.calendarShell :is(.button, .iconButton) { border-color: #d9d7e8; border-radius: 8px; color: #403d5d; background: #fff; font-weight: 700; }
+.calendarShell :is(.button, .iconButton):hover:not(:disabled) { border-color: #afa4ef; background: #f6f4ff; box-shadow: none; transform: none; }
+.calendarShell .button.primary, :is(.calendarShell, .operationsShell) .plusButton { border-color: #6043e8; color: #fff; background: #6043e8; box-shadow: none; }
+.calendarShell .button.primary:hover:not(:disabled), :is(.calendarShell, .operationsShell) .plusButton:hover { border-color: #4c32ca; color: #fff; background: #4c32ca; }
+.calendarShell .calendar { gap: 18px; padding-inline: 0; }
+.calendarShell .day { border-color: #dedced; border-radius: 12px; background: #fff; box-shadow: 0 4px 16px rgba(36,35,63,.035); animation: none; }
+.calendarShell .day:hover { border-color: #afa4ef; box-shadow: 0 8px 24px rgba(36,35,63,.08); transform: none; }
+.calendarShell .day.gap, .operationsShell .day.gap { border-color: #df8595; background: #fff5f6; box-shadow: 0 4px 16px rgba(182,49,73,.08); }
+.calendarShell .dayTop { border-color: #eeedf5; }
+.calendarShell .dayTop b, .operationsShell .dayTop b { background: #b63149; }
+.calendarShell .metric:has(.positive), .operationsShell .metric:has(.positive) { background: #e8f7ef; }
+.calendarShell .metric:has(.negative), .operationsShell .metric:has(.negative) { background: #fff0f2; }
+:is(.calendarShell, .operationsShell) .positive { color: #287958; }
+:is(.calendarShell, .operationsShell) .negative { color: #b63149; }
+:is(.calendarShell, .operationsShell) .flowContainer, :is(.calendarShell, .operationsShell) .day:hover .flowContainer { border-color: #eeedf5; background: #f6f5fb; }
+:is(.calendarShell, .operationsShell) .day li.payment { border-color: #f0c4cb; border-left-color: #b63149; background: #fff4f5; color: #a9253c; }
+:is(.calendarShell, .operationsShell) .day li.income { border-color: #c8e9d8; border-left-color: #287958; background: #e8f7ef; color: #287958; }
+:is(.calendarShell, .operationsShell) .placeholder { color: #777590; }
+:is(.calendarShell, .operationsShell) .summaryTrigger { border-radius: 10px; color: #fff; background: #6043e8; box-shadow: 0 8px 24px rgba(72,53,160,.22); }
+:is(.calendarShell, .operationsShell) .summaryTrigger i { color: #fff; }
+:is(.calendarShell, .operationsShell) .summaryTrigger:hover { background: #4c32ca; transform: none; }
+:is(.calendarShell, .operationsShell) .modalBackdrop { background: rgba(36,35,63,.55); }
+:is(.calendarShell, .operationsShell) .modal { width: min(620px, 100%); max-height: min(760px, calc(100dvh - 40px)); overflow-y: auto; padding: 22px; border-color: #dedced; border-radius: 12px; background: #fff; box-shadow: 0 24px 70px rgba(36,35,63,.25); }
+:is(.calendarShell, .operationsShell) .modal header { padding-bottom: 15px; border-bottom: 1px solid #eeedf5; }
+:is(.calendarShell, .operationsShell) .modal header h2 { margin: 0; font-size: 18px; }
+:is(.calendarShell, .operationsShell) .modal .flowCard { gap: 8px; margin-top: 12px; padding: 16px; border-color: #e4e2ef; border-radius: 10px; background: #fafaff; }
+:is(.calendarShell, .operationsShell) .settingsBackdrop { background: rgba(36,35,63,.55); }
+:is(.calendarShell, .operationsShell) .settingsModal { overflow-y: auto; border-color: #dedced; border-radius: 14px; background: #f6f5fb; box-shadow: 0 24px 70px rgba(36,35,63,.25); }
+:is(.calendarShell, .operationsShell) .settingsModal > :is(header, footer) { border-color: #dedced; background: rgba(255,255,255,.97); }
+:is(.calendarShell, .operationsShell) .settingsSection { border-color: #dedced; border-radius: 10px; box-shadow: 0 4px 16px rgba(36,35,63,.035); }
+:is(.calendarShell, .operationsShell) .settingsSection h3 i { color: #6043e8; background: #efedff; }
+:is(.calendarShell, .operationsShell) .settingsSection .miniStats span, :is(.calendarShell, .operationsShell) .settingsSection .accountMini span { background: #f6f5fb; }
+:is(.calendarShell, .operationsShell) .settingsSection .miniStats span > i { color: #6043e8; }
+:is(.calendarShell, .operationsShell) .filterToggle { border-color: #efbdc6; color: #b63149; background: #fff5f6; }
+:is(.calendarShell, .operationsShell) .filterToggle.active { border-color: #b63149; background: #fff0f2; box-shadow: none; }
+:is(.calendarShell, .operationsShell) .dragPreview { border-color: #afa4ef; box-shadow: 0 18px 40px rgba(36,35,63,.22); }
+@media (min-width: 901px) {
+  .calendarShell:has(.logoMenu) { padding-left: 224px; }
+  .calendarShell .logoMenu { inset: 0 auto 0 0; width: 224px; max-height: 100dvh; overflow-y: auto; padding: 26px 15px; border-radius: 0; background: #24233f; backdrop-filter: none; box-shadow: none; }
+  .calendarShell .logoTrigger, .calendarShell .logoMenu.open .logoTrigger { width: 100%; min-height: 44px; grid-template-columns: 34px 1fr; justify-content: start; padding: 0; background: transparent; box-shadow: none; }
+  .calendarShell .logoTrigger i { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: #fff; background: #7963ff; }
+  .calendarShell .logoMenu:not(.open) .logoTrigger span, .calendarShell .logoTrigger span { display: block; opacity: 1; color: #fff; font-size: 16px; }
+  .calendarShell .logoMenu nav, .calendarShell .logoMenu:not(.open) nav, .calendarShell .logoMenu.open nav { height: calc(100% - 44px); display: flex; flex-direction: column; gap: 4px; padding-top: 32px; }
+  .calendarShell .logoMenu nav button { width: 100%; min-height: 43px; flex-shrink: 0; grid-template-columns: 25px 1fr; padding: 0 12px; border: 0; border-radius: 8px; color: #c8c6db; background: transparent; box-shadow: none; }
+  .calendarShell .logoMenu nav button i { grid-column: 1; color: #a9a5c5; }
+  .calendarShell .logoMenu nav button span { grid-column: 2; }
+  .calendarShell .logoMenu nav button.active, .calendarShell .logoMenu nav button.active:hover { color: #fff; background: #4a426d; }
+  .calendarShell .logoMenu nav button.active i { color: #b9aaff; }
+  .calendarShell .logoMenu nav button:hover { color: #fff; background: #393752; transform: none; }
+  .calendarShell .logoMenu nav .logoutButton { margin-top: auto; border-top: 1px solid #48465f; border-radius: 0; color: #d2d0e2; }
+  .calendarShell .workspace { width: min(1510px, calc(100% - 84px)); padding: 35px 0 60px; }
+  .calendarShell .topbar { padding-right: 0; }
+}
+@media (max-width: 900px) {
+  .calendarShell .logoMenu { background: rgba(36,35,63,.15); }
+  .calendarShell .logoTrigger { color: #b9aaff; background: #24233f; }
+  .calendarShell .logoMenu nav button.active { border-color: #a89bed; color: #4934ae; background: #efedff; }
+  .calendarShell .logoMenu nav button:hover { background: #f6f4ff; }
+}
+@media (max-width: 760px) {
+  :is(.calendarShell, .operationsShell) .settingsModal { max-height: 92dvh; border-radius: 14px 14px 0 0; }
+}
+@media (max-width: 520px) {
+  :is(.calendarShell, .operationsShell) .modal { padding: 16px; }
+}

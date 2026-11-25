@@ -38,19 +38,22 @@ class AuthController extends Controller
         return response()->json(['user' => $user, 'token' => $token]);
     }
 
-    public function users()
+    public function users(Request $request)
     {
+        abort_if($request->user()->company_id === null, 403, 'Компания пользователя не задана');
+
         return User::query()
-            ->where('company_id', request()->user()->company_id)
+            ->where('company_id', $request->user()->company_id)
             ->orderBy('name')
             ->get();
     }
 
     public function createUser(Request $request)
     {
-        $allowedRoles = $request->user()->role === 'admin'
-            ? ['initiator', 'treasurer', 'manager']
-            : ['initiator', 'treasurer'];
+        // Только администратор управляет пользователями, включая прямой вызов метода.
+        abort_unless($request->user()?->role === 'admin', 403);
+        abort_if($request->user()->company_id === null, 403, 'Компания пользователя не задана');
+        $allowedRoles = ['initiator', 'manager', 'admin'];
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',

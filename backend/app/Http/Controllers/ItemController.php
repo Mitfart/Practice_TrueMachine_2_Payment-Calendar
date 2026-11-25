@@ -9,27 +9,30 @@ class ItemController extends Controller
 {
     public function index(Request $request)
     {
-        return Item::where('company_id', $request->user()->company_id)->get();
+        return Item::where('company_id', $this->companyId($request))->get();
     }
 
     public function store(Request $request)
     {
+        $companyId = $this->companyId($request);
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'type' => 'required|string|max:50', // Например: 'product' или 'service'
         ]);
 
-        $validated['company_id'] = $request->user()->company_id;
+        $validated['company_id'] = $companyId;
         return Item::create($validated);
     }
 
-    public function show(Item $item)
+    public function show(Request $request, Item $item)
     {
+        $this->assertCompany($request, $item);
         return $item;
     }
 
     public function update(Request $request, Item $item)
     {
+        $this->assertCompany($request, $item);
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
             'type' => 'sometimes|string|max:50',
@@ -39,9 +42,26 @@ class ItemController extends Controller
         return $item;
     }
 
-    public function destroy(Item $item)
+    public function destroy(Request $request, Item $item)
     {
+        $this->assertCompany($request, $item);
         $item->delete();
         return response()->noContent();
+    }
+
+    private function companyId(Request $request): int
+    {
+        $companyId = $request->user()->company_id;
+        abort_if($companyId === null, 403, 'Компания пользователя не задана');
+
+        return (int) $companyId;
+    }
+
+    private function assertCompany(Request $request, Item $item): int
+    {
+        $companyId = $this->companyId($request);
+        abort_unless($item->company_id !== null && (int) $item->company_id === $companyId, 404);
+
+        return $companyId;
     }
 }
