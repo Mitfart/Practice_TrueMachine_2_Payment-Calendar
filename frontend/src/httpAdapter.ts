@@ -30,7 +30,7 @@ export function createHttpAdapter(
   setOnline: (online: boolean) => void,
   request: typeof fetch = (...args) => fetch(...args),
 ) {
-  return async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  async function send(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers)
     headers.set('Accept', 'application/json')
     if (!(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
@@ -47,6 +47,14 @@ export function createHttpAdapter(
       throw new Error(response.status === 422 && typeof body?.message === 'string' ? body.message : 'Ошибка сервера')
     }
     setOnline(true)
+    return response
+  }
+
+  async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const response = await send(path, init)
     return response.status === 204 ? undefined as T : await response.json() as T
   }
+
+  api.blob = async (path: string, init: RequestInit = {}): Promise<Blob> => (await send(path, init)).blob()
+  return api
 }

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { shortDate } from './format'
-import { createCalendarLoader, createSessionRequests } from './calendarLoader'
+import { createCalendarLoader, createCalendarReload, createSessionRequests } from './calendarLoader'
 import { type Account, type ApprovalLog, type CalendarDay, type CashFlow, type DirectoryItem, type FlowDraft, type PaymentStatus, type PaymentRegister, type User, paymentCalendarApi } from './apiFacade'
 
 export type Page = 'calendar' | 'requests' | 'receipts' | 'approvals' | 'register' | 'admin'
@@ -166,9 +166,14 @@ export function usePaymentCalendar(): CalendarState {
   const approvalLog = useMemo(() => payments.flatMap((payment) => payment.approvals ?? []).sort((a, b) => b.date.localeCompare(a.date)), [payments])
   const draggedFlow = flows.find((flow) => flow.id === draggedId)
 
-  const reload = useCallback(() => {
-    void loader.current!.load({ accountId, customEnd, customStart, period, periodMode, isAdmin: user?.role === 'admin' })
+  const calendarReload = useRef<ReturnType<typeof createCalendarReload> | null>(null)
+  if (!calendarReload.current) {
+    calendarReload.current = createCalendarReload(loader.current!, { accountId, customEnd, customStart, period, periodMode, isAdmin: user?.role === 'admin' })
+  }
+  useLayoutEffect(() => {
+    calendarReload.current!.update({ accountId, customEnd, customStart, period, periodMode, isAdmin: user?.role === 'admin' })
   }, [accountId, customEnd, customStart, period, periodMode, user])
+  const reload = useCallback(() => { void calendarReload.current!.load() }, [])
 
   useEffect(() => {
     const isCurrent = session.current!.capture()
@@ -185,7 +190,7 @@ export function usePaymentCalendar(): CalendarState {
     window.addEventListener('dragend', clear)
     return () => { window.removeEventListener('dragover', move); window.removeEventListener('dragend', clear) }
   }, [draggedId])
-  useEffect(() => { if (user) reload() }, [user, reload])
+  useEffect(() => { if (user) reload() }, [user, accountId, customEnd, customStart, period, periodMode, reload])
   const reloadRegisters = useCallback(() => { void session.current!.loadRegisters() }, [])
   useEffect(() => { if (user && page === 'register') reloadRegisters() }, [user, page, reloadRegisters])
   useEffect(() => { if (user && !availablePages.includes(page)) setPage(availablePages[0]) }, [availablePages, page, user])

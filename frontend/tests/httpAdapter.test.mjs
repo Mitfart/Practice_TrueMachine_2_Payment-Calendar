@@ -36,6 +36,17 @@ test('late logout cannot delete credentials from a new login', async () => {
   assert.equal(current, 'B')
 })
 
+test('downloads a blob using the same authenticated transport', async () => {
+  let headers
+  const api = createHttpAdapter('/api', () => 'token', () => {}, async (_url, init) => {
+    headers = init.headers
+    return new Response('date,amount\n', { status: 200, headers: { 'Content-Type': 'text/csv' } })
+  })
+  const blob = await api.blob('/registries/1/export')
+  assert.equal(await blob.text(), 'date,amount\n')
+  assert.equal(headers.get('Authorization'), 'Bearer token')
+})
+
 test('sends JSON requests with bearer token and returns parsed response', async () => {
   let request
   const online = []

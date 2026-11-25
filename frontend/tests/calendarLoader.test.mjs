@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createCalendarLoader, createSessionRequests } from '../src/calendarLoader.ts'
+import { createCalendarLoader, createCalendarReload, createSessionRequests } from '../src/calendarLoader.ts'
 
 const deferred = () => { let resolve; let reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
 const options = { period: '2026-11', periodMode: 'month', customStart: '', customEnd: '', accountId: 'all', isAdmin: false }
@@ -48,6 +48,22 @@ test('only the newest registry request can publish, including errors', async () 
   old.reject(Error('old failure'))
   await first
   assert.deepEqual(events, [['new']])
+})
+
+test('a mutation completing after filters change reloads the current selection', async () => {
+  const mutation = deferred()
+  const { loader, calls, events } = fixture(async () => [])
+  const reload = createCalendarReload(loader, options)
+  const completed = mutation.promise.then(() => reload.load())
+  reload.update({ ...options, period: '2026-12', accountId: '7' })
+  await reload.load()
+  mutation.resolve()
+  await completed
+  assert.deepEqual(calls, [
+    ['2026-12-01', '2026-12-31', '7', []],
+    ['2026-12-01', '2026-12-31', '7', []],
+  ])
+  assert.equal(events.at(-1).days[0], 'days')
 })
 
 test('loads the calendar after flows and publishes one complete snapshot', async () => {

@@ -33,6 +33,14 @@ export function createSessionRequests(getRegisters: () => Promise<PaymentRegiste
   }
 }
 
+export function createCalendarReload(loader: { load: (options: LoadOptions) => Promise<void> }, initial: LoadOptions) {
+  let current = initial
+  return {
+    update(options: LoadOptions) { current = options },
+    load() { return loader.load(current) },
+  }
+}
+
 export function createCalendarLoader(api: CalendarApi, callbacks: Callbacks) {
   let revision = 0
   return {

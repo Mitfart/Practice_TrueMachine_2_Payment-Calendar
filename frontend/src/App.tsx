@@ -4,6 +4,7 @@ import './operations-pages.css'
 import { type Account, type CashFlow, type DirectoryItem, type FlowDraft, type PaymentStatus, type PaymentRegister, type User, paymentCalendarApi } from './apiFacade'
 import { money, shortDate } from './format'
 import { parseMoney } from './parseMoney'
+import { formatKopecks, sumKopecks } from './registerMoney'
 import { type LoginState, type Page, pageIcon, pageLabel, roleLabel, statusLabel, usePaymentCalendar } from './usePaymentCalendar'
 
 function App() {
@@ -103,23 +104,25 @@ function Register({ approvedPayments, counterparties, registers, error, accounts
   const [date, setDate] = useState(() => new Date().toLocaleDateString('sv-SE'))
   useEffect(() => { if (!accountId && accounts[0]) setAccountId(accounts[0].id) }, [accountId, accounts])
   const scoped = approvedPayments.filter((flow) => flow.accountId === accountId && flow.date === date)
-  const total = scoped.reduce((sum, flow) => sum + flow.amount, 0)
+  let total: number | null = null
+  try { total = sumKopecks(scoped.map((flow) => flow.amountKopecks)) } catch { /* Reject invalid data instead of showing an incorrect total. */ }
   return <section className="registerWorkspace" aria-label="Реестры платежей">
     <div className="registerMain">
       <section className="panel card registerCreate" aria-labelledby="register-create-title">
         <h2 id="register-create-title">Сформировать реестр</h2>
         <p>Выберите счёт и дату исполнения платежей.</p>
-        <form className="registerForm" onSubmit={(event) => { event.preventDefault(); if (accountId && date && scoped.length > 0) onCreate(accountId, date) }}>
+        <form className="registerForm" onSubmit={(event) => { event.preventDefault(); if (accountId && date && scoped.length > 0 && total !== null) onCreate(accountId, date) }}>
           <label>Счёт списания<select value={accountId} onChange={(e) => setAccountId(e.target.value)}><option value="">Выберите счёт</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
           <label>Дата платежа<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-          <button className="button primary" type="submit" disabled={!accountId || !date || scoped.length === 0}>Сформировать реестр</button>
+          <button className="button primary" type="submit" disabled={!accountId || !date || scoped.length === 0 || total === null}>Сформировать реестр</button>
         </form>
-        <p className="registerNote">Согласованных платежей: <strong>{scoped.length}</strong> на сумму <strong>{money(total)}</strong>. Сервер включает все заявки выбранного счёта и даты, если планового остатка хватает на все; частичный отбор не выполняется.</p>
+        {total === null && <p className="formError" role="alert">Некорректная или слишком большая сумма реестра.</p>}
+        <p className="registerNote">Согласованных платежей: <strong>{scoped.length}</strong> на сумму <strong>{total === null ? 'Недоступно' : formatKopecks(total)}</strong>. Сервер включает все заявки выбранного счёта и даты, если планового остатка хватает на все; частичный отбор не выполняется.</p>
       </section>
       <section className="panel card registerPayments" aria-labelledby="register-payments-title">
         <h2 id="register-payments-title">Согласованные платежи <span className="registerCount">{scoped.length}</span></h2>
         <p>Ожидают включения в реестр по выбранным счёту и дате.</p>
-        {scoped.length === 0 ? <p>Нет согласованных платежей для выбранных счёта и даты.</p> : <><div className="registerTableWrap"><table className="registerTable"><thead><tr><th scope="col">Контрагент / назначение</th><th scope="col">Дата платежа</th><th scope="col">Статус</th><th scope="col">Сумма</th></tr></thead><tbody>{scoped.map((flow) => <tr key={flow.id}><td><strong>{counterparties.find((item) => item.id === flow.counterpartyId)?.name ?? flow.counterpartyId}</strong><small>{flow.purpose || 'Назначение не указано'}</small></td><td>{shortDate(flow.date)}</td><td><span className="registerStatus">{flow.status ? statusLabel[flow.status] : 'Согласован'}</span></td><td>{money(flow.amount)}</td></tr>)}</tbody></table></div><div className="registerTableFooter"><span>Всего платежей: {scoped.length}</span><strong>{money(total)}</strong></div></>}
+        {scoped.length === 0 ? <p>Нет согласованных платежей для выбранных счёта и даты.</p> : <><div className="registerTableWrap"><table className="registerTable"><thead><tr><th scope="col">Контрагент / назначение</th><th scope="col">Дата платежа</th><th scope="col">Статус</th><th scope="col">Сумма</th></tr></thead><tbody>{scoped.map((flow) => <tr key={flow.id}><td><strong>{counterparties.find((item) => item.id === flow.counterpartyId)?.name ?? flow.counterpartyId}</strong><small>{flow.purpose || 'Назначение не указано'}</small></td><td>{shortDate(flow.date)}</td><td><span className="registerStatus">{flow.status ? statusLabel[flow.status] : 'Согласован'}</span></td><td>{Number.isSafeInteger(flow.amountKopecks) && flow.amountKopecks >= 0 ? formatKopecks(flow.amountKopecks) : 'Недоступно'}</td></tr>)}</tbody></table></div><div className="registerTableFooter"><span>Всего платежей: {scoped.length}</span><strong>{total === null ? 'Недоступно' : formatKopecks(total)}</strong></div></>}
       </section>
     </div>
     <aside className="panel card registerAside" aria-labelledby="register-list-title">
@@ -128,7 +131,7 @@ function Register({ approvedPayments, counterparties, registers, error, accounts
       {error && <p className="formError" role="alert">{error}</p>}
       {registers.length === 0 ? <p>Реестров пока нет.</p> : registers.map((register) => <article className="registerItem" key={register.id}>
         <header className="registerItemHead"><strong>Реестр № {register.id}</strong><span className="registerStatus">{register.status === 'paid' ? 'Отмечен оплаченным' : 'Не оплачен'}</span><p>{shortDate(register.date)}</p></header>
-        <div className="registerItemBody"><p>Заявок: {register.paymentIds.length}</p><strong>{money(register.total)}</strong><p>Демо-оплата меняет статус, но не отправляет платёж в банк.</p><div className="actions"><button className="button" type="button" onClick={() => onExport(register.id)}>Выгрузить CSV</button>{register.status !== 'paid' && <button className="button" type="button" onClick={() => { if (window.confirm('Демо: отметить реестр оплаченным? Реальный банковский платёж не выполняется.')) onPaid(register.id) }}>Демо: отметить оплаченным</button>}</div></div>
+        <div className="registerItemBody"><p>Заявок: {register.paymentIds.length}</p><strong>{formatKopecks(register.totalKopecks)}</strong><p>Демо-оплата меняет статус, но не отправляет платёж в банк.</p><div className="actions"><button className="button" type="button" onClick={() => onExport(register.id)}>Выгрузить CSV</button>{register.status !== 'paid' && <button className="button" type="button" onClick={() => { if (window.confirm('Демо: отметить реестр оплаченным? Реальный банковский платёж не выполняется.')) onPaid(register.id) }}>Демо: отметить оплаченным</button>}</div></div>
       </article>)}
     </aside>
   </section>

@@ -1,4 +1,5 @@
 import { createAuthSession, createHttpAdapter, logoutSession } from './httpAdapter'
+import { sumKopecks } from './registerMoney'
 
 export type UserRole = 'initiator' | 'treasurer' | 'manager' | 'admin'
 export type PaymentStatus = 'draft' | 'approval' | 'approved' | 'in-register' | 'paid' | 'rejected'
@@ -17,12 +18,13 @@ export type CashFlow = {
   categoryId: string
   purpose: string
   amount: number
+  amountKopecks: number
   status?: PaymentStatus
   priority?: 'low' | 'normal' | 'high'
   approvals?: ApprovalLog[]
 }
 export type CalendarDay = { date: string; income: number; outcome: number; endBalance: number; hasGap: boolean; flows: CashFlow[] }
-export type PaymentRegister = { id: string; date: string; status: 'draft' | 'sent' | 'paid'; total: number; paymentIds: string[] }
+export type PaymentRegister = { id: string; date: string; status: 'draft' | 'sent' | 'paid'; totalKopecks: number; paymentIds: string[] }
 export type FlowDraft = Omit<CashFlow, 'id' | 'type' | 'amount'> & { type: FlowType; amountKopecks: number }
 
 const requireKopecks = (value: number, minimum: 0 | 1) => {
@@ -48,8 +50,8 @@ type RegistryResponse = { id: ApiId; registry_date: string; status: PaymentRegis
 const mapStatus = (status?: string): PaymentStatus => status === 'on_approval' ? 'approval' : status === 'in_registry' ? 'in-register' : (status as PaymentStatus) || 'draft'
 const toAccount = (row: AccountResponse): Account => ({ id: String(row.id), name: row.name, currency: row.currency ?? 'RUB', openingBalance: (row.opening_balance_kopecks ?? 0) / 100 })
 const toDirectory = (row: DirectoryResponse): DirectoryItem => ({ id: String(row.id), name: row.name, type: row.type === 'income' ? 'income' : row.type === 'payment' || row.type === 'expense' ? 'payment' : undefined, details: row.inn ?? row.details ?? '' })
-const toPayment = (row: PaymentResponse): CashFlow => ({ id: String(row.id), type: 'payment', date: row.payment_date, accountId: String(row.account_id), counterpartyId: String(row.counterparty_id), categoryId: String(row.item_id), purpose: row.purpose ?? '', amount: row.amount_kopecks / 100, status: mapStatus(row.status), priority: row.priority === 'low' || row.priority === 'normal' || row.priority === 'high' ? row.priority : 'normal', approvals: Array.isArray(row.approvals) ? row.approvals.flatMap((approval: ApprovalResponse | null): ApprovalLog[] => approval && (approval.decision === 'approved' || approval.decision === 'rejected') ? [{ paymentId: String(approval.payment_id ?? row.id), decision: approval.decision, comment: approval.comment ?? '', date: approval.created_at ?? '' }] : []) : [] })
-const toIncome = (row: IncomeResponse): CashFlow => ({ id: `i-${row.id}`, type: 'income', date: row.income_date, accountId: String(row.account_id), counterpartyId: String(row.counterparty_id), categoryId: String(row.item_id), purpose: 'Плановое поступление', amount: row.amount_kopecks / 100 })
+const toPayment = (row: PaymentResponse): CashFlow => ({ id: String(row.id), type: 'payment', date: row.payment_date, accountId: String(row.account_id), counterpartyId: String(row.counterparty_id), categoryId: String(row.item_id), purpose: row.purpose ?? '', amount: row.amount_kopecks / 100, amountKopecks: row.amount_kopecks, status: mapStatus(row.status), priority: row.priority === 'low' || row.priority === 'normal' || row.priority === 'high' ? row.priority : 'normal', approvals: Array.isArray(row.approvals) ? row.approvals.flatMap((approval: ApprovalResponse | null): ApprovalLog[] => approval && (approval.decision === 'approved' || approval.decision === 'rejected') ? [{ paymentId: String(approval.payment_id ?? row.id), decision: approval.decision, comment: approval.comment ?? '', date: approval.created_at ?? '' }] : []) : [] })
+const toIncome = (row: IncomeResponse): CashFlow => ({ id: `i-${row.id}`, type: 'income', date: row.income_date, accountId: String(row.account_id), counterpartyId: String(row.counterparty_id), categoryId: String(row.item_id), purpose: 'Плановое поступление', amount: row.amount_kopecks / 100, amountKopecks: row.amount_kopecks })
 export const paymentCalendarApi = {
   apiBase: API_BASE,
   isBackendOnline: () => backendOnline,
@@ -79,7 +81,7 @@ export const paymentCalendarApi = {
   createAccount: async (draft: { name: string; openingBalanceKopecks: number }) => toAccount(await api<AccountResponse>('/accounts', { method: 'POST', body: JSON.stringify({ name: draft.name, currency: 'RUB', opening_balance_kopecks: requireKopecks(draft.openingBalanceKopecks, 0) }) })),
   createCounterparty: async (draft: { name: string; inn: string }) => toDirectory(await api<DirectoryResponse>('/counterparties', { method: 'POST', body: JSON.stringify(draft) })),
   createCategory: async (draft: { name: string; type: FlowType }) => toDirectory(await api<DirectoryResponse>('/items', { method: 'POST', body: JSON.stringify({ ...draft, type: draft.type === 'payment' ? 'expense' : 'income' }) })),
-  getRegisters: async () => (await api<RegistryResponse[]>('/registries')).map((r) => ({ id: String(r.id), date: r.registry_date, status: r.status as PaymentRegister['status'], total: (r.payments ?? []).reduce((sum, p) => sum + p.amount_kopecks, 0) / 100, paymentIds: (r.payments ?? []).map((p) => String(p.id)) })),
+  getRegisters: async () => (await api<RegistryResponse[]>('/registries')).map((r) => ({ id: String(r.id), date: r.registry_date, status: r.status as PaymentRegister['status'], totalKopecks: sumKopecks((r.payments ?? []).map((payment) => payment.amount_kopecks)), paymentIds: (r.payments ?? []).map((p) => String(p.id)) })),
   getFlows: async () => {
     const [payments, incomes] = await Promise.all([api<PaymentResponse[]>('/payments'), api<IncomeResponse[]>('/incomes')])
     return [...payments.map(toPayment), ...incomes.map(toIncome)]
@@ -110,9 +112,11 @@ export const paymentCalendarApi = {
   },
   markRegistryPaid: async (id: string) => api(`/registries/${id}/mark-paid`, { method: 'POST' }),
   exportRegistry: async (id: string): Promise<Blob> => {
-    const response = await fetch(`${API_BASE}/registries/${encodeURIComponent(id)}/export`, { headers: { Authorization: `Bearer ${token()}` } })
-    if (!response.ok) throw new Error('Не удалось выгрузить реестр')
-    return response.blob()
+    try {
+      return await api.blob(`/registries/${encodeURIComponent(id)}/export`)
+    } catch {
+      throw new Error('Не удалось выгрузить реестр')
+    }
   },
   getCalendar: async (start: string, end: string, accountId: string, sourceFlows: CashFlow[]): Promise<CalendarDay[]> => {
     const params = new URLSearchParams({ from: start, to: end })
