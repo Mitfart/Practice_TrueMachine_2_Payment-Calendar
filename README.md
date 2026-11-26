@@ -1,9 +1,11 @@
 # Payment Calendar
 
 
-## Preview
+## Status
 
-Live demo: https://mitfart.github.io/Practice_TrueMachine_2_Payment-Calendar/
+The application uses a Laravel API and PostgreSQL. The former browser-only GitHub Pages demo has been removed; an old published site, if still available, may show an outdated version and does not represent the database-backed application.
+
+The registry's **demo payment** action changes application statuses only; it does not send money or communicate with a bank.
 
 ## Gallery
 
@@ -51,7 +53,7 @@ Docker starts three services:
 - Laravel API
 - PostgreSQL database
 
-Database migrations and demonstration data are applied automatically.
+Database migrations and demonstration data are applied automatically. The application is bound to `127.0.0.1` for local use. This configuration enables passwordless debug login and uses public demo credentials: do not expose it to untrusted users or use it for production.
 
 ## Demo accounts
 
@@ -62,10 +64,10 @@ It contains one user for every role.
 |---|---|
 | Administrator | `admin@payment-calendar.local` |
 | Manager | `manager@payment-calendar.local` |
-| Treasurer | `treasurer@payment-calendar.local` |
-| Initiator | `initiator@payment-calendar.local` |
+| Employee (legacy treasurer account) | `treasurer@payment-calendar.local` |
+| Employee | `initiator@payment-calendar.local` |
 
-Default password for every demo user:
+Default password for newly created demo users (existing accounts are not reset):
 
 ```text
 Chicken_Road_K10_28
@@ -101,7 +103,7 @@ Stop the application:
 docker compose down
 ```
 
-Delete the database and start from a clean state:
+**Destructive:** the following command permanently deletes this Compose project's PostgreSQL volume and its data. Run it only with explicit approval and a verified backup:
 
 ```powershell
 docker compose down -v
@@ -151,6 +153,7 @@ Frontend:
 cd frontend
 npm run build
 npm run lint
+npm test
 ```
 
 Backend:

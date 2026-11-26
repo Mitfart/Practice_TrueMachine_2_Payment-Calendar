@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Платёжный календарь · архитектура</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #080d1a; color: #eff5ff; }
+    body { margin: 0; }
+    header { padding: 32px clamp(20px, 4vw, 64px) 24px; background: linear-gradient(120deg, #13182d, #102d38); border-bottom: 1px solid #314158; }
+    .eyebrow { color: #52e2dc; font-size: 12px; letter-spacing: .18em; font-weight: 800; text-transform: uppercase; }
+    h1 { font-size: clamp(25px, 4vw, 42px); margin: 10px 0; }
+    p { color: #b7c7d9; line-height: 1.55; max-width: 900px; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 22px; }
+    label { background: #72f0ce; color: #071b1b; border-radius: 8px; font-weight: 750; cursor: pointer; padding: 11px 16px; }
+    input { max-width: 100%; color: #c7d7e8; }
+    main { margin: 24px clamp(12px, 3vw, 48px); padding: 24px; background: #10192a; border: 1px solid #293a55; border-radius: 16px; overflow: auto; }
+    #status { color: #c9d5e8; }
+    #diagram { min-width: 1100px; }
+    .pele { --pele-bg: #10192a; --pele-fg: #f4f7ff; --pele-fg-on-dark: #ffffff; --pele-line: #c3d6ff; --pele-surface: #18243a; --pele-surface-alt: #17233a; --pele-border: #6b80a1; --pele-muted: #c2d1e4; --pele-font: system-ui, sans-serif; }
+    footer { padding: 0 clamp(20px, 4vw, 64px) 32px; color: #9ab0c7; font-size: 14px; }
+    a { color: #6ae5ed; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">Карта системы / Payment Calendar</div>
+    <h1>Архитектура платёжного календаря</h1>
+    <p>Клиент, API и хранение данных: основные блоки, их состав и направления взаимодействия. Диаграмма отражает структуру кода, а не проверку работоспособности.</p>
+    <div class="toolbar">
+      <label for="source">Открыть диаграмму</label>
+      <input id="source" type="file" accept=".mmd,.mermaid,.txt,text/plain" aria-describedby="hint">
+      <span id="hint">Выберите файл architecture.mmd из этой папки.</span>
+    </div>
+  </header>
+  <main><p id="status" role="status">Выберите файл диаграммы. Для загрузки Pele требуется интернет.</p><div id="diagram"></div></main>
+  <footer>Демо-оплата меняет статусы и не отправляет деньги в банк. Рендер: <a href="https://pele.run/">Pele</a>.</footer>
+  <script type="module">
+    const input = document.querySelector('#source');
+    const status = document.querySelector('#status');
+    const diagram = document.querySelector('#diagram');
+    input.addEventListener('change', async () => {
+      const file = input.files[0];
+      if (!file) return;
+      status.textContent = 'Загрузка и построение диаграммы…';
+      try {
+        const [{ render }, source] = await Promise.all([
+          import('https://cdn.jsdelivr.net/npm/pele@1.13.0/dist/pele.js'),
+          file.text()
+        ]);
+        const result = render(source, { fontFamily: 'system-ui, sans-serif', responsive: false });
+        diagram.innerHTML = result.svg;
+        status.textContent = 'Диаграмма загружена. Если она не помещается, прокрутите область по горизонтали.';
+      } catch (error) {
+        diagram.replaceChildren();
+        status.textContent = `Не удалось построить диаграмму: ${error.message}. Проверьте интернет или откройте исходный текст в Playground.`;
+      }
+    });
+  </script>
+</body>
+</html>

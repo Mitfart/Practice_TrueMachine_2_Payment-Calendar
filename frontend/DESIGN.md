@@ -1,5 +1,11 @@
 # Frontend Design Direction
 
+## Approved update: Operations Console
+
+The selected visual reference for all pages, including the calendar and its dialogs, is [Operations Console](_PROTOTYPE/operations.html). Its business-oriented treatment uses a dark ink sidebar, cool lavender surfaces and a violet accent, with clear status labels and a compact financial workspace. The payment-register prototype illustrates the direction; its sample data and demo actions are not product requirements.
+
+This choice supersedes the earlier navy-and-mint visual direction below throughout the application. The calendar must retain its readable daily inflow, outflow, balance and prominent liquidity-gap indicators, as well as existing interactions. Existing functional and financial requirements remain unchanged.
+
 ## Goal
 
 Build a calm fintech interface for a Payment Calendar. First deliverable is a component catalog on the main page, not working pages.

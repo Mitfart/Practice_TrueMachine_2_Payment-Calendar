@@ -1,0 +1,67 @@
+flowchart LR
+  user([Пользователь]):::actor
+
+  subgraph client["БРАУЗЕР · React + TypeScript / Vite"]
+    direction TB
+    ui["Экраны и состояние: календарь, заявки, реестры, справочники"]:::frontend
+    apiClient["API facade и HTTP adapter · Bearer-токен в localStorage"]:::frontend
+    ui --> apiClient
+  end
+
+  subgraph local["ЛОКАЛЬНАЯ КОНФИГУРАЦИЯ · Docker Compose"]
+    nginx["Nginx · статика и прокси /api"]:::infra
+
+    subgraph server["СЕРВЕР · Laravel API"]
+      direction TB
+      auth["Sanctum и роли · company_id в контроллерах"]:::security
+      routes["API-маршруты и контроллеры"]:::backend
+      payments["Платежи, поступления и справочники"]:::backend
+      approval["PaymentWorkflow · отправка, решение, перенос"]:::backend
+      calendar["BalanceForecast · остатки и кассовые разрывы"]:::backend
+      registry["RegistryWorkflow · формирование и demo mark-paid"]:::backend
+      history["PaymentHistory · события заявки и снимки"]:::backend
+      auth --> routes
+      routes --> payments
+      routes --> approval
+      routes --> calendar
+      routes --> registry
+      routes --> history
+      approval --> history
+      registry --> history
+      registry --> calendar
+    end
+
+    subgraph storage["ХРАНЕНИЕ · PostgreSQL 16"]
+      direction TB
+      org["Компании, пользователи и токены"]:::data
+      directory["Счета и справочники"]:::data
+      transactions["Платежи и поступления"]:::data
+      decisions["Решения согласования"]:::data
+      registers["Реестры и состав платежей"]:::data
+      audit["payment_history · до / после, исполнитель"]:::data
+    end
+
+    nginx -->|"прокси /api"| auth
+    auth --> org
+    payments --> transactions
+    payments --> directory
+    approval --> transactions
+    approval --> decisions
+    calendar -->|"читает"| transactions
+    calendar -->|"читает"| directory
+    registry --> registers
+    registry --> transactions
+    history --> audit
+  end
+
+  user -->|"работа в браузере"| ui
+  nginx -->|"отдаёт статику"| ui
+  apiClient -->|"HTTP /api по умолчанию"| nginx
+  routes -->|"экспорт CSV"| user
+
+  classDef actor fill:#7033b7,stroke:#d6a8ff,color:#ffffff,stroke-width:2px
+  classDef frontend fill:#0d5369,stroke:#34d9f4,color:#ffffff,stroke-width:2px
+  classDef infra fill:#68501a,stroke:#ffd45e,color:#ffffff,stroke-width:2px
+  classDef security fill:#773256,stroke:#ff85bf,color:#ffffff,stroke-width:2px
+  classDef backend fill:#343c85,stroke:#899cff,color:#ffffff,stroke-width:2px
+  classDef data fill:#145c4d,stroke:#51edb3,color:#ffffff,stroke-width:2px

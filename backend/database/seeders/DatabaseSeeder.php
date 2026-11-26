@@ -20,7 +20,7 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $password = env('BOOTSTRAP_USER_PASSWORD', 'Chicken_Road_K10_28');
-        $company = Company::updateOrCreate(
+        $company = Company::firstOrCreate(
             ['code' => 'DEMO'],
             ['name' => 'DEMO'],
         );
@@ -34,18 +34,16 @@ class DatabaseSeeder extends Seeder
                 'company_id' => $company->id,
             ]);
         }
-        User::query()->whereNull('company_id')->update(['company_id' => $company->id]);
 
         if (!app()->hasDebugModeEnabled()) {
             return;
         }
 
         foreach ([
-            ['Инициатор', 'initiator@payment-calendar.local', 'initiator'],
-            ['Казначей', 'treasurer@payment-calendar.local', 'treasurer'],
+            ['Сотрудник', 'initiator@payment-calendar.local', 'initiator'],
             ['Руководитель', 'manager@payment-calendar.local', 'manager'],
         ] as [$name, $email, $role]) {
-            User::updateOrCreate(
+            User::firstOrCreate(
                 ['email' => $email],
                 ['name' => $name, 'password' => Hash::make($password), 'role' => $role, 'company_id' => $company->id],
             );
@@ -56,7 +54,7 @@ class DatabaseSeeder extends Seeder
             ['Резервный счёт', 820_000_00],
             ['Корпоративная касса', 180_000_00],
         ])->mapWithKeys(function (array $row) use ($company) {
-            $account = Account::updateOrCreate(
+            $account = Account::firstOrCreate(
                 ['company_id' => $company->id, 'name' => $row[0]],
                 ['currency' => 'RUB', 'opening_balance_kopecks' => $row[1]],
             );
@@ -71,7 +69,7 @@ class DatabaseSeeder extends Seeder
             ['ФНС России', '7707329152'],
             ['Команда DEMO', ''],
         ])->mapWithKeys(function (array $row) use ($company) {
-            $counterparty = Counterparty::updateOrCreate(
+            $counterparty = Counterparty::firstOrCreate(
                 ['company_id' => $company->id, 'name' => $row[0]],
                 ['inn' => $row[1] ?: null],
             );
@@ -87,7 +85,7 @@ class DatabaseSeeder extends Seeder
             ['Заработная плата', 'expense'],
             ['Маркетинг', 'expense'],
         ])->mapWithKeys(function (array $row) use ($company) {
-            $item = Item::updateOrCreate(
+            $item = Item::firstOrCreate(
                 ['company_id' => $company->id, 'name' => $row[0]],
                 ['type' => $row[1]],
             );
@@ -100,7 +98,7 @@ class DatabaseSeeder extends Seeder
             ['2026-06-15', 'ООО «Вектор»', 'Продажи и услуги', 910_000_00],
             ['2026-06-24', 'АО «Контур»', 'Возврат займа', 350_000_00],
         ] as [$date, $counterparty, $item, $amount]) {
-            Income::updateOrCreate(
+            Income::firstOrCreate(
                 [
                     'company_id' => $company->id,
                     'income_date' => $date,
@@ -120,7 +118,7 @@ class DatabaseSeeder extends Seeder
             ['2026-06-25', 'Команда DEMO', 'Заработная плата', 'Заработная плата', 860_000_00, 'approved', 'high'],
             ['2026-06-27', 'ООО «Вектор»', 'Маркетинг', 'Рекламная кампания', 175_000_00, 'rejected', 'low'],
         ] as [$date, $counterparty, $item, $purpose, $amount, $status, $priority]) {
-            Payment::updateOrCreate(
+            Payment::firstOrCreate(
                 ['company_id' => $company->id, 'purpose' => $purpose],
                 [
                     'account_id' => $accounts['Основной расчётный счёт']->id,
