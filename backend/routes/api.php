@@ -44,6 +44,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/calendar', [CalendarController::class, 'index']);
     Route::apiResource('counterparties', CounterpartyController::class)->only(['index', 'show']);
     Route::apiResource('items', ItemController::class)->only(['index', 'show']);
+    Route::get('/payments/{paymentId}/history', [PaymentController::class, 'history']);
     Route::apiResource('payments', PaymentController::class)->only(['index', 'show']);
     Route::apiResource('incomes', IncomeController::class)->only(['index', 'show']);
 

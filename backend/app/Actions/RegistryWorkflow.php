@@ -37,16 +37,22 @@ class RegistryWorkflow
                 'company_id' => $companyId,
             ]);
             $registry->payments()->attach($payments->modelKeys());
-            $payments->each(fn ($payment) => $payment->update(['status' => 'in_registry']));
+            $payments->each(function ($payment) use ($userId, $registry) {
+                $before = PaymentHistory::snapshot($payment);
+                $payment->update(['status' => 'in_registry']);
+                $after = PaymentHistory::snapshot($payment);
+                $after['registry_id'] = $registry->id;
+                PaymentHistory::record($payment, $userId, 'registered', $before, $after);
+            });
 
             return $registry->load(['payments' => fn ($query) => $query->where('payments.company_id', $companyId)]);
         });
     }
 
     // Demo only: persist status changes, without executing a bank payment.
-    public function markPaid(Registry $registry, int $companyId)
+    public function markPaid(Registry $registry, int $companyId, ?int $userId)
     {
-        return DB::transaction(function () use ($registry, $companyId) {
+        return DB::transaction(function () use ($registry, $companyId, $userId) {
             $registry = Registry::whereKey($registry->id)->where('company_id', $companyId)->lockForUpdate()->firstOrFail();
             if ($registry->status === 'paid') {
                 return response()->json(['message' => 'Реестр уже оплачен'], 422);
@@ -67,7 +73,13 @@ class RegistryWorkflow
                 return response()->json(['message' => 'Состав или статус платежей реестра некорректен'], 422);
             }
 
-            $payments->each(fn ($payment) => $payment->update(['status' => 'paid']));
+            $payments->each(function ($payment) use ($userId, $registry) {
+                $before = PaymentHistory::snapshot($payment);
+                $payment->update(['status' => 'paid']);
+                $after = PaymentHistory::snapshot($payment);
+                $after['registry_id'] = $registry->id;
+                PaymentHistory::record($payment, $userId, 'paid', $before, $after);
+            });
             $registry->update(['status' => 'paid']);
 
             return $registry->load(['payments' => fn ($query) => $query->where('payments.company_id', $companyId)]);

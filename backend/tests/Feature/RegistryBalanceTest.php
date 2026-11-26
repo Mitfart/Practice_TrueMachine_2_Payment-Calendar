@@ -35,6 +35,7 @@ class RegistryBalanceTest extends TestCase
         Schema::create('registry_payment', function (Blueprint $table) {
             $table->id(); $table->unsignedBigInteger('registry_id'); $table->unsignedBigInteger('payment_id'); $table->timestamps();
         });
+        (require database_path('migrations/2026_11_26_000000_create_payment_history_table.php'))->up();
         DB::table('accounts')->insert([
             ['id' => 1, 'company_id' => 1, 'name' => 'Счёт', 'opening_balance_kopecks' => 10000],
             ['id' => 2, 'company_id' => 1, 'name' => 'Другой', 'opening_balance_kopecks' => 0],

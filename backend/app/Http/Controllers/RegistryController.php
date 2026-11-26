@@ -93,6 +93,6 @@ class RegistryController extends Controller
     {
         $companyId = $this->companyId($request);
 
-        return $workflow->markPaid($registry, $companyId);
+        return $workflow->markPaid($registry, $companyId, $request->user()->id);
     }
 }

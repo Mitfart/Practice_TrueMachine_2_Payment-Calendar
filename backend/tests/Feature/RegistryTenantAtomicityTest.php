@@ -45,6 +45,7 @@ class RegistryTenantAtomicityTest extends TestCase
         foreach (['accounts', 'counterparties', 'items'] as $name) {
             DB::table($name)->insert([['id' => 1, 'company_id' => 1, 'name' => 'Own'], ['id' => 2, 'company_id' => 2, 'name' => 'Secret']]);
         }
+        (require database_path('migrations/2026_11_26_000000_create_payment_history_table.php'))->up();
         $this->asCompany(1);
     }
 
@@ -100,6 +101,26 @@ class RegistryTenantAtomicityTest extends TestCase
         $this->assertDatabaseHas('payments', ['id' => 2, 'status' => 'approved']);
         $this->assertDatabaseHas('payments', ['id' => 3, 'status' => 'draft']);
         $this->assertDatabaseCount('registry_payment', 1);
+    }
+
+    public function test_registry_and_demo_paid_appear_in_payment_history(): void
+    {
+        $this->payment(1, 1);
+        $this->postJson('/api/registries', ['account_id' => 1, 'registry_date' => '2026-06-01'])->assertCreated();
+        $this->postJson('/api/registries/1/mark-paid')->assertOk();
+        $this->getJson('/api/payments/1/history')->assertOk()->assertJsonCount(2)
+            ->assertJsonPath('0.event', 'registered')->assertJsonPath('0.after.status', 'in_registry')
+            ->assertJsonPath('1.event', 'paid')->assertJsonPath('1.after.status', 'paid');
+    }
+
+    public function test_audit_failure_rolls_back_registry_creation(): void
+    {
+        $this->payment(1, 1);
+        DB::unprepared("CREATE TRIGGER fail_audit BEFORE INSERT ON payment_history BEGIN SELECT RAISE(ABORT, 'failure'); END");
+        $this->postJson('/api/registries', ['account_id' => 1, 'registry_date' => '2026-06-01'])->assertStatus(500);
+        $this->getJson('/api/payments/1/history')->assertOk()->assertJsonCount(0);
+        $this->assertDatabaseCount('registries', 0);
+        $this->assertDatabaseHas('payments', ['id' => 1, 'status' => 'approved']);
     }
 
     public function test_inconsistent_links_prevent_any_marking(): void

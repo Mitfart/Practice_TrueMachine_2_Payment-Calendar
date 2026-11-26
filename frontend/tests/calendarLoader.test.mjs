@@ -130,6 +130,12 @@ test('current errors are reported and no partial snapshot is published', async (
   assert.deepEqual(events, ['clear', 'failed'])
 })
 
+test('week can start on a selected date and cross a month boundary', async () => {
+  const { loader, calls } = fixture(async () => [])
+  await loader.load({ ...options, period: '', periodMode: 'week', weekStart: '2026-12-29' })
+  assert.deepEqual(calls, [['2026-12-29', '2027-01-04', 'all', []]])
+})
+
 test('custom and weekly ranges are passed through as before', async () => {
   const { loader, calls, events } = fixture(async () => [])
   await loader.load({ ...options, periodMode: 'week', period: '2026-12' })

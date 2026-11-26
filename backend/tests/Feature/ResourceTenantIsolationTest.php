@@ -30,6 +30,7 @@ class ResourceTenantIsolationTest extends TestCase
                 ['id' => 3, 'company_id' => null, 'name' => 'unassigned'],
             ]);
         }
+        Schema::table('items', fn (Blueprint $table) => $table->string('type')->default('income'));
         Schema::create('incomes', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('company_id')->nullable();

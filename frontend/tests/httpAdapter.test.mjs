@@ -1,6 +1,39 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHttpAdapter, createAuthSession, logoutSession } from '../src/httpAdapter.ts'
+import { createHttpAdapter, createAuthSession, logoutSession, watchSessionChanges, createTokenStore } from '../src/httpAdapter.ts'
+
+test('each tab sends its own token and never clears another tab’s newer token', () => {
+  let shared = 'A'
+  const store = createTokenStore(() => shared, (value) => { shared = value }, () => { shared = null })
+  assert.equal(store.get(), 'A')
+  shared = 'B'
+  assert.equal(store.get(), 'A')
+  store.clear()
+  assert.equal(shared, 'B')
+  assert.equal(store.get(), null)
+  store.set('C')
+  assert.equal(shared, 'C')
+  store.invalidate()
+  assert.equal(store.get(), null)
+  assert.equal(shared, 'C')
+})
+
+test('session storage changes invalidate local state and unsubscribe cleanly', () => {
+  const target = new EventTarget()
+  const storage = {}
+  let changes = 0
+  const stop = watchSessionChanges(target, storage, 'token', () => { changes++ })
+  const emit = (key, area) => { const event = new Event('storage'); Object.assign(event, { key, storageArea: area }); target.dispatchEvent(event) }
+  emit('unrelated', storage)
+  emit('token', {})
+  assert.equal(changes, 0)
+  emit('token', storage)
+  emit(null, storage)
+  assert.equal(changes, 2)
+  stop()
+  emit('token', storage)
+  assert.equal(changes, 2)
+})
 
 test('late authentication cannot overwrite a newer login or restore a logged-out token', async () => {
   let token = null; let finishA; let finishC

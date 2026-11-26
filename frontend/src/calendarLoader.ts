@@ -9,7 +9,7 @@ type CalendarApi = {
   getCalendar: (start: string, end: string, accountId: string, flows: CashFlow[]) => Promise<CalendarDay[]>
 }
 
-type LoadOptions = { period: string; periodMode: 'week' | 'month' | 'custom'; customStart: string; customEnd: string; accountId: string; isAdmin: boolean }
+type LoadOptions = { period: string; periodMode: 'week' | 'month' | 'custom'; weekStart?: string; customStart: string; customEnd: string; accountId: string; isAdmin: boolean }
 type Snapshot = { accounts: Account[]; counterparties: DirectoryItem[]; categories: DirectoryItem[]; users: User[]; flows: CashFlow[]; days: CalendarDay[] }
 type Callbacks = { clear: () => void; loaded: (snapshot: Snapshot) => void; invalid: () => void; failed: () => void }
 
@@ -45,9 +45,9 @@ export function createCalendarLoader(api: CalendarApi, callbacks: Callbacks) {
   let revision = 0
   return {
     invalidate() { revision++ },
-    async load({ period, periodMode, customStart, customEnd, accountId, isAdmin }: LoadOptions) {
+    async load({ period, periodMode, weekStart, customStart, customEnd, accountId, isAdmin }: LoadOptions) {
       const request = ++revision
-      if (periodMode !== 'custom' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+      if ((periodMode === 'month' || (periodMode === 'week' && weekStart === undefined)) && !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
         callbacks.invalid()
         return
       }
@@ -57,9 +57,13 @@ export function createCalendarLoader(api: CalendarApi, callbacks: Callbacks) {
         start = customStart
         end = customEnd
       } else {
-        start = `${period}-01`
+        start = periodMode === 'week' ? (weekStart ?? `${period}-01`) : `${period}-01`
         const [year, month] = period.split('-').map(Number)
         const last = periodMode === 'week' ? new Date(`${start}T00:00:00Z`) : new Date(Date.UTC(year, month, 0))
+        if (Number.isNaN(last.getTime()) || (periodMode === 'week' && last.toISOString().slice(0, 10) !== start)) {
+          callbacks.invalid()
+          return
+        }
         if (periodMode === 'week') last.setUTCDate(last.getUTCDate() + 6)
         end = last.toISOString().slice(0, 10)
       }

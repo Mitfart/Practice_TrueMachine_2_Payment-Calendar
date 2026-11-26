@@ -1,3 +1,22 @@
+export function createTokenStore(read: () => string | null, write: (token: string) => void, remove: () => void) {
+  let value = read()
+  return {
+    get: () => value,
+    set: (token: string) => { value = token; write(token) },
+    clear: () => { const previous = value; value = null; if (previous !== null && read() === previous) remove() },
+    invalidate: () => { value = null },
+  }
+}
+
+export function watchSessionChanges(target: EventTarget, storage: object, key: string, onChange: () => void): () => void {
+  const listener = (event: Event) => {
+    const change = event as StorageEvent
+    if (change.storageArea === storage && (change.key === key || change.key === null)) onChange()
+  }
+  target.addEventListener('storage', listener)
+  return () => target.removeEventListener('storage', listener)
+}
+
 export function createAuthSession(saveToken: (token: string) => void) {
   let revision = 0
   return {

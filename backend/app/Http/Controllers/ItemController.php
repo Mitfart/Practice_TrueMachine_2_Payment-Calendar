@@ -17,7 +17,7 @@ class ItemController extends Controller
         $companyId = $this->companyId($request);
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'type' => 'required|string|max:50', // Например: 'product' или 'service'
+            'type' => 'required|in:income,expense',
         ]);
 
         $validated['company_id'] = $companyId;
@@ -35,9 +35,10 @@ class ItemController extends Controller
         $this->assertCompany($request, $item);
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
-            'type' => 'sometimes|string|max:50',
+            'type' => 'sometimes|in:income,expense',
         ]);
 
+        abort_if(isset($validated['type']) && $validated['type'] !== $item->type, 422, 'Тип статьи нельзя изменить; создайте новую статью');
         $item->update($validated);
         return $item;
     }

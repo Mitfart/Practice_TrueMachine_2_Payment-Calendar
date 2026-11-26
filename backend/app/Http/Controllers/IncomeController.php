@@ -24,7 +24,7 @@ class IncomeController extends Controller
         $validated = $request->validate([
             'account_id'      => ['required', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
             'counterparty_id' => ['required', Rule::exists('counterparties', 'id')->where('company_id', $companyId)],
-            'item_id'         => ['required', Rule::exists('items', 'id')->where('company_id', $companyId)],
+            'item_id'         => ['required', Rule::exists('items', 'id')->where('company_id', $companyId)->where('type', 'income')],
             'amount_kopecks'  => 'required|integer|min:1',
             'income_date'     => 'required|date',
         ]);
@@ -48,7 +48,7 @@ class IncomeController extends Controller
         $validated = $request->validate([
             'account_id'      => ['sometimes', Rule::exists('accounts', 'id')->where('company_id', $companyId)],
             'counterparty_id' => ['sometimes', Rule::exists('counterparties', 'id')->where('company_id', $companyId)],
-            'item_id'         => ['sometimes', Rule::exists('items', 'id')->where('company_id', $companyId)],
+            'item_id'         => ['sometimes', Rule::exists('items', 'id')->where('company_id', $companyId)->where('type', 'income')],
             'amount_kopecks'  => 'sometimes|integer|min:1',
             'income_date'     => 'sometimes|date',
         ]);
